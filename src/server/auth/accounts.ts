@@ -5,7 +5,6 @@ import { ApiError } from "@/server/http/errors";
 import { hashPassword, verifyPassword } from "./passwords";
 
 const MAX_FAILED_LOGINS = 10;
-const LOCK_PERIOD = "5 minutes";
 const AVATAR_COLORS = ["#9f3a1d", "#1f5f8b", "#5b4a9c", "#2f6b4a", "#8a5a00", "#8b2f5c", "#37616b"];
 
 // Checked when the username is unknown, so both failures take the same time.

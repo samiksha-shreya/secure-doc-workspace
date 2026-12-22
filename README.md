@@ -1,87 +1,68 @@
 # Secure Document Workspace
 
-A collaborative document editor. Write with rich text, add images and files, comment on each other's work, and share with specific people.
+A full-stack TypeScript and MongoDB document workspace with server-enforced role-based access control, local disk file storage (PDF, CSV, TXT up to 5 MB), atomic file versioning, soft-delete trash with 7-day auto-purge, group sharing, temporary view-only links, and a rich-text collaborative editor.
 
-Local assessment build. MongoDB must be available; see [Run locally](#run-locally).
+## Seeded Demo Credentials
 
-## Try it
+All seeded accounts share the password `datastride-demo-2026`:
 
-**Quickest:** choose **Open the demo** on the landing page. It opens a private workspace with five documents, with no account needed, and is deleted after a day.
+| Username | Name | Role | Intent |
+| --- | --- | --- | --- |
+| `alice` | Alice | Admin | Full oversight of all documents, users, and groups |
+| `bob` | Bob | Editor | Can upload, edit, and manage own documents; share view-only |
+| `charlie` | Charlie | Editor | Same as Bob; used to test isolation between editors |
+| `david` | David | Viewer | Read-only access to documents shared directly or via groups |
 
-The four seeded accounts all use the password `datastride-demo-2026`.
+New accounts created through `/signup` always start as **Viewer** (`accountRole: "viewer"`). Only an Admin can upgrade or change a user's role from `/admin` (or `PATCH /api/accounts/:id`).
 
-| Account | Starts with |
+## Run Locally
+
+Requires **Node.js 20.9+** and npm.
+
+1. Copy the environment template (contains no secrets):
+   ```bash
+   cp .env.example .env
+   ```
+   - To use a local or external MongoDB instance, set `MONGODB_URI` (e.g. `mongodb://127.0.0.1:27017`) and `MONGODB_DB`.
+   - If `MONGODB_URI` is unset in development or test mode, the app starts an ephemeral `mongodb-memory-server` instance automatically.
+2. Install dependencies and start the app:
+   ```bash
+   npm install
+   npm run dev
+   ```
+3. Open [http://localhost:3000](http://localhost:3000). Seeded accounts and sample documents are created automatically on first database connection (`src/server/db/seed.ts`).
+
+### Available Scripts
+
+| Command | Purpose |
 | --- | --- |
-| alice | Alice · Admin · owns "Q1 launch plan" |
-| bob | Bob · Editor · owns "Import service notes" |
-| charlie | Charlie · Editor · no documents |
-| david | David · Viewer · owns "Interview notes: onboarding" and can view Alice's |
+| `npm test` | Run all unit and integration tests (including the full role × action authorization matrix, guessed IDs, trash/restore/7-day purge, temporary links, group removal, mid-session role changes, and concurrent version uploads) |
+| `npm run typecheck` | Run Next.js typegen and TypeScript compiler (`tsc --noEmit`) |
+| `npm run lint` | Run ESLint across the repository |
+| `npm run build` | Build the production Next.js bundle |
+| `npm run e2e` | Run Playwright browser tests (`npx playwright install chromium` required once) |
 
-1. Sign in as **Alice**. Open *Q1 launch plan* and edit it. It saves as you type.
-2. Open a **private window**, sign in as **Bob**, and open the same document from **Shared with me**. Edits and comments show up in the other window within about 4 seconds.
-3. Select some text as Alice and choose **Comment**. Reply as Bob, then resolve it.
-4. Type in both windows at the same moment. One person gets a choice: **Keep my version** or **Use their version**. The other version goes to **History**.
-5. As Alice, click **Share** and add `charlie`, or an account you created.
-6. Import a file from the documents page, or drop it anywhere on that page. [`tests/fixtures/`](tests/fixtures) has some to try.
+## Core Capabilities
 
-## What works
+- **Documents & File Uploads:** Upload `.pdf`, `.csv`, and `.txt` files up to **5 MB** stored on local disk (`FILE_STORAGE_DIR`), plus rich-text collaborative documents. Searchable by filename/title and filterable by ownership, trash, and file type (`PDF`, `CSV`, `TXT`, `Rich doc`).
+- **Atomic File Versioning:** Upload new versions of a file document with uploader, timestamp, and size history, and download any previous version. Version numbers use a unique compound index `(documentId, number)` with conflict-retry and disk cleanup on failure so concurrent uploads both land without orphan files.
+- **Sharing & Groups:** Direct sharing (`Can view` / `Can edit`) and Admin-managed groups (`/admin`). Direct and group grants combine (most generous wins), capped by the user's account role. Removing someone from a group revokes access immediately.
+- **Soft Delete & Trash:** Deleting moves documents to Trash (`deletedAt`, `deletedBy`, `purgeAfter = +7 days`). Collaborators with prior access see only the name, who deleted it, and when; owners and admins can view content, restore (preserving versions and shares), or purge permanently. Expired trash is auto-purged after 7 days, deleting database records and disk files.
+- **Temporary View-Only Links:** Owners and admins can create expiring view-only links (`15m`, `1h`, `24h`). Tokens are stored as SHA-256 hashes, active links can be listed and revoked early, and the public viewer (`/share/:token`) polls and displays `"Link expired"` immediately upon expiry or revocation.
 
-- **Accounts:** sign up, sign in and sign out with a username and password. Accounts lock for 5 minutes after 10 wrong passwords.
-- **Documents:** create, rename, edit, autosave, delete (owner only), search, and filter by *Owned by me* and *Shared with me*.
-- **Formatting:** headings, bold, italic, underline, strikethrough, font, size, text colour, highlight, alignment, links, bulleted and numbered lists, checklists, tables, quotes, code and dividers.
-- **Images and attachments:** insert, paste or drop images into the text and resize them. Attach any type of file to a document, up to 4 MB each and 50 MB per document.
-- **File import:** `.txt`, `.md` and `.docx`, up to 2 MB. A file can become a new document or go in at the cursor of an open one. Tables and Word images are kept.
-- **Comments:** comment on selected text, reply, resolve and reopen.
-- **Sharing:** the owner grants *Can edit* or *Can view* by username, changes roles and removes people. Viewers can read the text and comments but change nothing.
-- **Working together:** see who else is here, and get their edits without reloading. A save never silently overwrites someone else's work.
-- **Version history:** look at earlier versions and restore one. Restoring can be undone.
-- **Export:** Markdown, or PDF through the print dialog.
-- **Light and dark themes**, and a layout that works on a phone.
+## Assumptions
 
-## Limits
+Where the specification left behavior open, the following deliberate choices were made and documented:
 
-- Two people can't type in the same document at the same moment and have both edits merge. The second to save is asked which version to keep.
-- You can share only with people who have an account. There are no invitations, and a forgotten password can't be reset, because Secure Document Workspace doesn't ask for an email address.
-- Markdown export leaves out colours, fonts, alignment and comments, because Markdown has no way to write them. Image links in an export work only for people with access to the document.
+1. **Viewer-only Sign-up:** Registration (`/signup`) was kept available for testing new accounts, but every new account is forced server-side to `viewer`. Only an Admin can change roles.
+2. **Temporary Link "View-Only" Enforcement:** The server enforces strict read-only scope for temporary links (no edit, upload, share, list, or workspace navigation APIs accept a share token; file bytes are served with `Content-Disposition: inline` and a sandboxed CSP header, with no download button in the share viewer). Browser-level actions such as screenshots, printing, or "Save Page As" once content is rendered in a visitor's browser cannot be technically prevented without DRM and are explicitly accepted.
+3. **File Validation:** `.pdf`, `.csv`, and `.txt` up to 5 MB are allowed. Empty files and known executable/archive magic headers (`MZ`, `ELF`, `PK`) renamed to `.pdf`/`.txt`/`.csv` are rejected with HTTP `415`. `.txt` and `.csv` are validated as UTF-8 without NUL bytes; `.pdf` does not strictly require `%PDF-` magic bytes so minimal test payloads work while executables are still blocked.
+4. **Editor Sharing Limits:** Admins can grant `Can view` or `Can edit`; Editor-role owners can share their own documents only with `Can view` (`viewer`). Viewers can never be granted edit access (`400` on share and runtime cap in `can()`).
+5. **Trash Visibility & Share Links:** While a document is in Trash, temporary share links return `410 Link expired` until the document is restored. Auto-purge runs deterministically on document listing/cleanup calls when `purgeAfter <= now` rather than requiring a separate cron daemon.
 
-## How the code is organised
+## Documentation
 
-```
-src/
-  app/          routes only: pages and thin API handlers
-  components/   UI by area: landing, editor, documents, auth, layout, ui
-  server/       db, auth, documents, conversion, demo, http
-  lib/          code shared by browser and server
-tests/
-  integration/  services against a real in-memory Postgres
-  e2e/          browser tests
-  fixtures/     sample files the tests import
-docs/           architecture
-```
-
-## Run locally
-
-Requires Node 20.9 or newer. **No database setup is needed.**
-
-```bash
-npm install
-npm run dev          # http://localhost:3000
-```
-
-Without `DATABASE_URL`, the app runs [PGlite](https://pglite.dev), which is real Postgres compiled to WebAssembly, and stores data in `.data/`. Delete that folder to start over. To use your own Postgres, set `DATABASE_URL=postgres://...`. Tables and test accounts are created on first start.
-
-| Command | What it does |
-| --- | --- |
-| `npm test` | Unit and integration tests against an in-memory Postgres: access rules, accounts, save conflicts, history, files, comments, import and export |
-| `npx playwright install chromium` | Needed once before the browser tests |
-| `npm run e2e` | Browser tests with separate signed-in accounts. Builds and starts the app itself. |
-| `npm run typecheck` / `npm run lint` | Static checks |
-
-## Deployment
-
-Vercel (Hobby) with Neon Postgres (free plan). Production needs two settings: `DATABASE_URL` and `SESSION_SECRET` (any long random string).
-
-## More
-
-- [Architecture and trade-offs](docs/ARCHITECTURE.md)
-- [Issue log](https://github.com/samiksha-shreya/secure-doc-workspace/issues?q=is%3Aissue): bugs found and fixed during the migration
+- [Architecture Design](docs/ARCHITECTURE.md)
+- [Threat Model](docs/THREAT_MODEL.md)
+- [Decision Notes](docs/DECISION_NOTES.md)
+- [Known Limitations](docs/KNOWN_LIMITATIONS.md)

@@ -8,7 +8,8 @@ export const GET = publicRoute<{ token: string }>(async ({ db, params }) => {
     headers: {
       "Content-Type": file.mimeType,
       "Content-Disposition": disposition("inline", file.filename),
-      "Content-Security-Policy": "default-src 'none'; sandbox",
+      // Same as the signed-in preview: a sandboxed document stops Chrome rendering the PDF.
+      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'self'",
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",
     },

@@ -12,7 +12,10 @@ export const GET = route<Params>(async ({ db, user, params, request }) => {
     headers: {
       "Content-Type": file.mimeType,
       "Content-Disposition": disposition(inline ? "inline" : "attachment", file.filename),
-      "Content-Security-Policy": "default-src 'none'; sandbox",
+      // Chrome refuses to render a PDF inside a sandboxed document, so the preview response
+      // keeps the content lock without `sandbox`. A download never renders anything, so it
+      // keeps the full sandbox.
+      "Content-Security-Policy": inline ? "default-src 'none'; frame-ancestors 'self'" : "default-src 'none'; sandbox",
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",
     },

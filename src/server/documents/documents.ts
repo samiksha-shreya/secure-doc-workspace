@@ -240,9 +240,17 @@ async function replaceContent(db: Database, userId: string, id: string, content:
     throw new ApiError(409, `${author?.name ?? "Someone"} saved changes while you were editing.`, { currentVersion: current.version });
   }
   const last = current.versions?.at(-1);
-  const snapshot = forceSnapshot || current.updatedBy !== userId || !last || Date.now() - last.createdAt.getTime() >= SNAPSHOT_INTERVAL_MS;
-  const update: Record<string, unknown> = { $set: { content, updatedBy: userId, updatedAt: new Date() }, $inc: { version: 1 } };
-  if (snapshot) update.$push = { versions: { _id: randomUUID(), title: current.title, content: current.content, authorId: current.updatedBy, createdAt: current.updatedAt } };
+  const savedAt = new Date();
+  const alreadyInHistory = last ? JSON.stringify(last.content) === JSON.stringify(current.content) : false;
+  // The state this save replaces, kept so it can be restored later.
+  const keepPrevious = !alreadyInHistory && (forceSnapshot || !last || current.updatedBy !== userId || savedAt.getTime() - last.createdAt.getTime() >= SNAPSHOT_INTERVAL_MS);
+  const versions: Record<string, unknown>[] = [];
+  if (keepPrevious) versions.push({ _id: randomUUID(), title: current.title, content: current.content, authorId: current.updatedBy, createdAt: current.updatedAt });
+  // A collaborator's save is credited to them, so history shows who changed the text
+  // rather than only ever showing the owner.
+  if (current.ownerId !== userId) versions.push({ _id: randomUUID(), title: current.title, content, authorId: userId, createdAt: savedAt });
+  const update: Record<string, unknown> = { $set: { content, updatedBy: userId, updatedAt: savedAt }, $inc: { version: 1 } };
+  if (versions.length) update.$push = { versions: { $each: versions } };
   const saved = await db.domain.Document.findOneAndUpdate({ _id: id, version: current.version }, update, { returnDocument: "after" }).lean();
   if (!saved) throw new ApiError(409, "Someone saved changes while you were editing.", { currentVersion: (await db.domain.Document.findById(id).lean())?.version ?? current.version });
   return { version: saved.version, updatedAt: iso(saved.updatedAt) };

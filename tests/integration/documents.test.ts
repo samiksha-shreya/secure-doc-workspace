@@ -158,9 +158,18 @@ describe("version history", () => {
     expect(await listVersions(db, "alice", id)).toHaveLength(1);
 
     await saveContent(db, "bob", id, { content: doc("v4"), baseVersion: 3 });
-    const [latest] = await listVersions(db, "alice", id);
-    expect(latest.authorName).toBe("Alice");
-    expect((await getVersion(db, "alice", id, latest.id)).content).toEqual(doc("v3"));
+    const versions = await listVersions(db, "alice", id);
+    // The editor's save is credited to the editor, so his edit shows in history at once.
+    const [latest] = versions;
+    expect(latest.authorName).toBe("Bob");
+    expect((await getVersion(db, "alice", id, latest.id)).content).toEqual(doc("v4"));
+    // Alice's rapid saves made one entry for her first text, and the text Bob replaced is kept too.
+    const aliceContents = await Promise.all(
+      versions.filter((v) => v.authorName === "Alice").map(async (v) => (await getVersion(db, "alice", id, v.id)).content),
+    );
+    expect(aliceContents).toHaveLength(2);
+    expect(aliceContents).toContainEqual(doc("v1"));
+    expect(aliceContents).toContainEqual(doc("v3"));
   });
 
   it("restores an old version without losing the current one", async () => {

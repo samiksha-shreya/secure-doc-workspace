@@ -3,7 +3,8 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { Placeholder } from "@tiptap/extensions";
-import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { EditorContent, useEditor } from "@tiptap/react";
+import type { Editor } from "@tiptap/core";
 import {
   AlertTriangle, ArrowLeft, Check, CloudOff, Download, Eye, FileDown, History, Loader2, MessageSquare, Printer, Share2,
 } from "lucide-react";
@@ -24,6 +25,12 @@ import { HistoryPanel } from "./history-panel";
 import { ShareDialog } from "./share-dialog";
 import { Toolbar } from "./toolbar";
 import { useDocumentSync, type SaveStatus } from "./use-document-sync";
+
+/** Words in the document, for every role and on first paint. */
+function countWords(editor: Editor): number {
+  const text = editor.state.doc.textContent.trim();
+  return text ? text.split(/\s+/).length : 0;
+}
 
 const STATUS: Record<SaveStatus, { label: string; icon: React.ReactNode }> = {
   saved: { label: "Saved", icon: <Check size={14} /> },
@@ -79,10 +86,16 @@ export function DocumentEditor({ initial, user }: { initial: DocumentDetail; use
     editor?.setEditable(canEdit, false); // false: toggling editability is not an edit
   }, [editor, canEdit]);
 
-  const words = useEditorState({
-    editor,
-    selector: ({ editor: e }) => (e ? e.state.doc.textContent.split(/\s+/).filter(Boolean).length : 0),
-  });
+  const [words, setWords] = useState(0);
+  useEffect(() => {
+    if (!editor) return;
+    const recount = () => setWords(countWords(editor));
+    recount(); // the document is already loaded on the first paint, so it does not start at 0
+    editor.on("transaction", recount);
+    return () => {
+      editor.off("transaction", recount);
+    };
+  }, [editor]);
 
   const startsWithTitle = editor?.state.doc.firstChild?.textContent.trim() === sync.remote.title;
 

@@ -4,7 +4,8 @@ import type { Attachment } from "@/lib/types";
 import { MAX_FILE_BYTES, MAX_FILE_LABEL } from "@/lib/upload-limits";
 import type { ImportedFile } from "@/server/conversion/convert";
 import type { Database } from "@/server/db/client";
-import { createDocument, requireRole } from "./documents";
+import { assertCan } from "@/server/auth/policy";
+import { createDocument } from "./documents";
 import { ApiError } from "@/server/http/errors";
 import { imageType } from "@/server/conversion/image-type";
 
@@ -23,7 +24,7 @@ export interface NewFile {
 export async function addFile(
   db: Database, userId: string, documentId: string, file: NewFile, id: string = randomUUID(),
 ): Promise<Attachment> {
-  await requireRole(db, documentId, userId, ["owner", "editor"]);
+  await assertCan(db, userId, "files:write", documentId, "You can view this document, but not change it.");
   if (file.data.length === 0) throw new ApiError(400, `"${file.name}" is empty.`);
   if (file.data.length > MAX_FILE_BYTES) throw new ApiError(413, `Files can be up to ${MAX_FILE_LABEL}.`);
   const type = imageType(file.data);
@@ -40,7 +41,7 @@ export async function addFile(
 }
 
 export async function listAttachments(db: Database, userId: string, documentId: string): Promise<Attachment[]> {
-  await requireRole(db, documentId, userId, ["owner", "editor", "viewer"]);
+  await assertCan(db, userId, "files:read", documentId);
   const rows = await db.domain.File.find({ documentId, kind: "attachment" }).sort({ addedAt: 1 }).lean();
   return rows.map((row) => ({ id: row._id, name: row.name, size: row.size, url: fileUrl(documentId, row._id) }));
 }
@@ -48,7 +49,7 @@ export async function listAttachments(db: Database, userId: string, documentId: 
 export async function readFile(
   db: Database, userId: string, documentId: string, fileId: string,
 ): Promise<{ kind: NewFile["kind"]; name: string; type: string; data: Uint8Array }> {
-  await requireRole(db, documentId, userId, ["owner", "editor", "viewer"]);
+  await assertCan(db, userId, "files:read", documentId);
   const file = await db.domain.File.findOne({ _id: fileId, documentId });
   if (!file) throw new ApiError(404, "That file no longer exists.");
   return file;
@@ -58,7 +59,7 @@ export async function readFile(
 export async function removeAttachment(
   db: Database, userId: string, documentId: string, fileId: string,
 ): Promise<void> {
-  await requireRole(db, documentId, userId, ["owner", "editor"]);
+  await assertCan(db, userId, "files:write", documentId, "You can view this document, but not change it.");
   await db.domain.File.deleteOne({ _id: fileId, documentId, kind: "attachment" });
 }
 
@@ -94,7 +95,7 @@ export async function convertForDocument(
   db: Database, userId: string, documentId: string, imported: ImportedFile,
 ): Promise<JSONContent> {
   const { content, save } = placeImages(imported, documentId);
-  await requireRole(db, documentId, userId, ["owner", "editor"]);
+  await assertCan(db, userId, "files:write", documentId, "You can view this document, but not change it.");
   await save(db, userId);
   return content;
 }

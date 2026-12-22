@@ -11,4 +11,4 @@ export const GET = route<{ id: string }>(async ({ db, user, params, request }) =
       "Content-Disposition": disposition("attachment", `${title}.md`),
     },
   });
-});
+}, "documents:read", (p) => p.id);

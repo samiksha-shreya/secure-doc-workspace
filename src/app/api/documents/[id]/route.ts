@@ -13,13 +13,13 @@ const patch = z.union([
   }),
 ]);
 
-export const GET = route<Params>(({ db, user, params }) => getDocument(db, user.id, params.id));
+export const GET = route<Params>(({ db, user, params }) => getDocument(db, user.id, params.id), "documents:read", (p) => p.id);
 
 export const PATCH = route<Params>(async ({ db, user, params, request }) => {
   const input = patch.parse(await request.json());
   return "title" in input
     ? renameDocument(db, user.id, params.id, input.title)
     : saveContent(db, user.id, params.id, input);
-});
+}, "documents:edit", (p) => p.id);
 
-export const DELETE = route<Params>(({ db, user, params }) => deleteDocument(db, user.id, params.id));
+export const DELETE = route<Params>(({ db, user, params }) => deleteDocument(db, user.id, params.id), "documents:delete", (p) => p.id);

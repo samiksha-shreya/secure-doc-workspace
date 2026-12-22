@@ -14,4 +14,4 @@ const comment = z.object({
 export const POST = route<{ id: string }>(async ({ db, user, params, request }) => {
   await addComment(db, user.id, params.id, comment.parse(await request.json()));
   return listComments(db, user.id, params.id);
-});
+}, "comments:write", (p) => p.id);

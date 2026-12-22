@@ -1,5 +1,6 @@
 import type { AccountRole, User } from "@/lib/types";
 import type { Queryable } from "@/server/db/client";
+import { assertCan } from "@/server/auth/policy";
 import { ApiError } from "@/server/http/errors";
 import { hashPassword, verifyPassword } from "./passwords";
 
@@ -26,15 +27,13 @@ export async function createAccount(
 }
 
 export async function listAccounts(db: Queryable, actorId: string) {
-  const actor = await db.domain.User.findById(actorId).lean();
-  if (actor?.accountRole !== "admin") throw new ApiError(403, "Only admins can manage accounts.");
+  await assertCan(db, actorId, "accounts:list", undefined, "Only admins can manage accounts.");
   const users = await db.domain.User.find({ demoUntil: { $exists: false } }).sort({ name: 1 }).lean();
   return users.map(({ _id, name, username, color, accountRole }) => ({ id: _id, name, username, color, accountRole }));
 }
 
 export async function changeAccountRole(db: Queryable, actorId: string, targetId: string, role: AccountRole) {
-  const actor = await db.domain.User.findById(actorId).lean();
-  if (actor?.accountRole !== "admin") throw new ApiError(403, "Only admins can manage accounts.");
+  await assertCan(db, actorId, "accounts:change-role", undefined, "Only admins can manage accounts.");
   const target = await db.domain.User.findOneAndUpdate({ _id: targetId, demoUntil: { $exists: false } }, { $set: { accountRole: role } }, { returnDocument: "after" }).lean();
   if (!target) throw new ApiError(404, "That account doesn't exist.");
   return { id: target._id, name: target.name, username: target.username, color: target.color, accountRole: target.accountRole };

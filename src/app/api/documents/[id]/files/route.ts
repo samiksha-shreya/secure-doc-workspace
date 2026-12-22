@@ -9,4 +9,4 @@ export const POST = route<{ id: string }>(async ({ db, user, params, request }) 
     data: Buffer.from(await file.arrayBuffer()),
     kind: form.get("kind") === "image" ? "image" : "attachment",
   });
-});
+}, "files:write", (p) => p.id);

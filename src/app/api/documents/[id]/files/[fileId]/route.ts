@@ -16,8 +16,10 @@ export const GET = route<Params>(async ({ db, user, params }) => {
       "Cache-Control": "private, max-age=3600",
     },
   });
-});
+}, "files:read", (p) => p.id);
 
-export const DELETE = route<Params>(({ db, user, params }) =>
-  removeAttachment(db, user.id, params.id, params.fileId),
+export const DELETE = route<Params>(
+  ({ db, user, params }) => removeAttachment(db, user.id, params.id, params.fileId),
+  "files:write",
+  (p) => p.id,
 );

@@ -15,4 +15,4 @@ export const POST = route(async ({ db, user, request }) => {
   const documentId = form.get("documentId");
   if (documentId === null) return { ...(await createFromImport(db, user.id, imported)), warnings };
   return { content: await convertForDocument(db, user.id, z.uuid().parse(documentId), imported), warnings };
-});
+}, "documents:create");

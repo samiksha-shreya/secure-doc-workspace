@@ -23,8 +23,8 @@ export async function createDemo(db: Database): Promise<Demo> {
   const people = { guest: randomUUID(), maya: randomUUID() };
   const demoUntil = new Date(Date.now() + 24 * 60 * 60_000);
   await db.domain.User.insertMany([
-    { _id: people.guest, name: "Guest", username: `guest-${tag}`, color: "#1f5f8b", passwordHash: password, demoUntil },
-    { _id: people.maya, name: "Maya Lind", username: `maya-${tag}`, color: "#8b2f5c", passwordHash: password, demoUntil },
+    { _id: people.guest, name: "Guest", username: `guest-${tag}`, color: "#1f5f8b", passwordHash: password, accountRole: "editor", demoUntil },
+    { _id: people.maya, name: "Maya Lind", username: `maya-${tag}`, color: "#8b2f5c", passwordHash: password, accountRole: "editor", demoUntil },
   ]);
   const documentIds: string[] = [];
   for (const { title, owner, role, hoursAgo, markdown, comment } of DEMO_DOCUMENTS) {

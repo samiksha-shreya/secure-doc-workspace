@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { JSONContent } from "@tiptap/core";
 import { documentText, EMPTY_DOCUMENT, isValidDocument } from "@/lib/editor/document-schema";
-import type { Collaborator, DocumentDetail, DocumentSummary, Role, ShareRole, SyncResult, User, VersionSummary } from "@/lib/types";
+import type { Collaborator, DocumentDetail, DocumentSummary, GroupShareSummary, Role, ShareRole, SyncResult, User, VersionSummary } from "@/lib/types";
 import type { Database } from "@/server/db/client";
 import { assertCan, can, resolveEffectiveDocumentRole, visibleDocumentFilter, type Action } from "@/server/auth/policy";
 import { deleteDocumentDiskFolder } from "@/server/storage/disk";
@@ -318,6 +318,56 @@ export async function removeCollaborator(db: Database, userId: string, id: strin
     db.domain.Document.updateOne({ _id: id }, { $pull: { shares: { userId: targetUserId } } }),
     db.domain.Presence.deleteOne({ documentId: id, userId: targetUserId }),
   ]);
+}
+
+export async function listGroupShares(db: Database, userId: string, id: string): Promise<GroupShareSummary[]> {
+  await assertCan(db, userId, "documents:read", id);
+  const doc = await db.domain.Document.findById(id).lean();
+  if (!doc) throw notFound();
+  const groupIds = (doc.groupShares ?? []).map((g) => g.groupId);
+  if (!groupIds.length) return [];
+  const groups = await db.domain.Group.find({ _id: { $in: groupIds } }).lean();
+  const groupMap = new Map(groups.map((g) => [g._id, g]));
+  return (doc.groupShares ?? [])
+    .map((share) => {
+      const group = groupMap.get(share.groupId);
+      if (!group) return null;
+      return {
+        groupId: group._id,
+        groupName: group.name,
+        role: share.role,
+        memberCount: group.memberIds.length,
+      };
+    })
+    .filter((row): row is GroupShareSummary => row !== null);
+}
+
+export async function shareDocumentWithGroup(
+  db: Database,
+  userId: string,
+  id: string,
+  groupId: string,
+  role: ShareRole,
+): Promise<GroupShareSummary[]> {
+  await assertCan(db, userId, "documents:share", id, "Only the owner or an admin can do that.");
+  if (role === "editor") {
+    await assertCan(db, userId, "documents:share-edit", id, "Editors can only share view access.");
+  }
+  const [doc, group] = await Promise.all([
+    db.domain.Document.findById(id).lean(),
+    db.domain.Group.findById(groupId).lean(),
+  ]);
+  if (!doc || !group) throw notFound();
+  if (doc.deletedAt) throw new ApiError(409, "Restore this document from trash before changing sharing.");
+  await db.domain.Document.updateOne({ _id: id }, { $pull: { groupShares: { groupId } } });
+  await db.domain.Document.updateOne({ _id: id }, { $push: { groupShares: { groupId, role, createdAt: new Date() } } });
+  return listGroupShares(db, userId, id);
+}
+
+export async function removeGroupShare(db: Database, userId: string, id: string, groupId: string): Promise<GroupShareSummary[]> {
+  await assertCan(db, userId, "documents:share", id, "Only the owner or an admin can do that.");
+  await db.domain.Document.updateOne({ _id: id }, { $pull: { groupShares: { groupId } } });
+  return listGroupShares(db, userId, id);
 }
 
 export async function listVersions(db: Database, userId: string, id: string): Promise<VersionSummary[]> {

@@ -100,6 +100,11 @@ export function AppHeader({ user }: { user: Account }) {
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
         <Logo />
         <div className="flex-1" />
+        {!user.demo && user.accountRole === "admin" && (
+          <Link href="/admin" className="btn py-1.5 text-sm">
+            Admin
+          </Link>
+        )}
         <AccountMenu user={user} />
       </div>
     </header>

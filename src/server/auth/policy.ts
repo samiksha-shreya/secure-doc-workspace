@@ -94,8 +94,11 @@ export async function can(
   if (PUBLIC_ACTIONS.has(action) || action === "session:active") {
     return { allowed: true, hidden: false, accountRole };
   }
-  if (action === "accounts:list" || action === "accounts:change-role" || action === "groups:list" || action === "groups:manage") {
+  if (action === "accounts:list" || action === "accounts:change-role" || action === "groups:manage") {
     return { allowed: accountRole === "admin", hidden: false, accountRole };
+  }
+  if (action === "groups:list") {
+    return { allowed: accountRole === "admin" || accountRole === "editor", hidden: false, accountRole };
   }
   if (action === "documents:list") {
     return { allowed: true, hidden: false, accountRole };

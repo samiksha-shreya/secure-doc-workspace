@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -p ${PORT:-3000}",
+    "seed": "node scripts/seed.mjs",
     "lint": "eslint",
     "test": "vitest run",
     "e2e": "playwright test",

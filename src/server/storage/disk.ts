@@ -3,8 +3,9 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 function storageBase(dbName: string): string {
-  const base = process.env.FILE_STORAGE_DIR
-    ? path.resolve(process.env.FILE_STORAGE_DIR)
+  const configured = process.env.UPLOAD_DIR ?? process.env.FILE_STORAGE_DIR;
+  const base = configured
+    ? path.resolve(configured)
     : path.resolve(process.cwd(), ".data", "uploads");
   const safeDb = dbName.replace(/[^a-zA-Z0-9_-]/g, "_");
   return path.resolve(base, safeDb);

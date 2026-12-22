@@ -8,7 +8,8 @@ const WEEK_SECONDS = 60 * 60 * 24 * 7;
 
 function secret(): Uint8Array {
   const value = process.env.SESSION_SECRET;
-  if (!value && process.env.VERCEL) throw new Error("SESSION_SECRET must be set in production.");
+  const isDeployed = Boolean(process.env.VERCEL || process.env.RAILWAY_ENVIRONMENT);
+  if (!value && isDeployed) throw new Error("SESSION_SECRET must be set in production.");
   return new TextEncoder().encode(value ?? "local-development-secret-not-for-production");
 }
 
@@ -19,7 +20,11 @@ export async function startSession(userId: string): Promise<void> {
     .setExpirationTime(`${WEEK_SECONDS}s`)
     .sign(secret());
   (await cookies()).set(COOKIE, token, {
-    httpOnly: true, sameSite: "lax", secure: Boolean(process.env.VERCEL), path: "/", maxAge: WEEK_SECONDS,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: Boolean(process.env.VERCEL || process.env.RAILWAY_ENVIRONMENT),
+    path: "/",
+    maxAge: WEEK_SECONDS,
   });
 }
 

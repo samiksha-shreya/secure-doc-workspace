@@ -40,11 +40,29 @@ Requires **Node.js 20.9+** and npm.
 | `npm run typecheck` | Run Next.js typegen and TypeScript compiler (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint across the repository |
 | `npm run build` | Build the production Next.js bundle |
+| `npm start` | Start the production server (`next start -p ${PORT:-3000}`) |
+| `npm run seed` | Idempotently seed Alice, Bob, Charlie, and David (safe against production) |
 | `npm run e2e` | Run Playwright browser tests (`npx playwright install chromium` required once) |
+
+## Live demo
+
+To deploy a live instance on **Railway** backed by **MongoDB Atlas (M0)** and a persistent disk volume:
+
+1. **Create a MongoDB Atlas M0 cluster** (free tier), create a database user, allow network access (`0.0.0.0/0` or Railway outbound IPs), and copy the connection string (`MONGODB_URI`).
+2. **Create a Railway service from the GitHub repo** (`samiksha-shreya/secure-doc-workspace`).
+3. **Mount a Railway Volume** at `/data` on the service so uploaded file versions persist across redeploys and restarts.
+4. **Set every environment variable from `.env.example`** in Railway's Variables tab:
+   - `MONGODB_URI`: your MongoDB Atlas M0 connection string
+   - `MONGODB_DB`: `secure-doc-workspace`
+   - `SESSION_SECRET`: a long random secret string (32+ bytes)
+   - `UPLOAD_DIR`: `/data/uploads`
+5. **Build and start commands:** Railway builds with `npm run build` and starts the server with `npm start` (`next start -p ${PORT:-3000}`), automatically binding to Railway's `$PORT`.
+6. **Seed demo accounts (idempotent):** Run `npm run seed` (for example via `railway run npm run seed` or on first app boot). It checks each account (`alice`, `bob`, `charlie`, `david`) individually and inserts only missing accounts, so it is safe to run repeatedly against production without overwriting existing users or documents.
+7. **7-day trash auto-purge:** `purgeExpiredTrashedDocuments()` runs automatically **on request** whenever documents are listed (`listDocuments()`), removing expired trashed items (`purgeAfter <= now`), their version/share/link records, and their disk files under `UPLOAD_DIR` with no separate Railway cron job required.
 
 ## Core Capabilities
 
-- **Documents & File Uploads:** Upload `.pdf`, `.csv`, and `.txt` files up to **5 MB** stored on local disk (`FILE_STORAGE_DIR`), plus rich-text collaborative documents. Searchable by filename/title and filterable by ownership, trash, and file type (`PDF`, `CSV`, `TXT`, `Rich doc`).
+- **Documents & File Uploads:** Upload `.pdf`, `.csv`, and `.txt` files up to **5 MB** stored on local disk (`UPLOAD_DIR`, default `.data/uploads`), plus rich-text collaborative documents. Searchable by filename/title and filterable by ownership, trash, and file type (`PDF`, `CSV`, `TXT`, `Rich doc`).
 - **Atomic File Versioning:** Upload new versions of a file document with uploader, timestamp, and size history, and download any previous version. Version numbers use a unique compound index `(documentId, number)` with conflict-retry and disk cleanup on failure so concurrent uploads both land without orphan files.
 - **Sharing & Groups:** Direct sharing (`Can view` / `Can edit`) and Admin-managed groups (`/admin`). Direct and group grants combine (most generous wins), capped by the user's account role. Removing someone from a group revokes access immediately.
 - **Soft Delete & Trash:** Deleting moves documents to Trash (`deletedAt`, `deletedBy`, `purgeAfter = +7 days`). Collaborators with prior access see only the name, who deleted it, and when; owners and admins can view content, restore (preserving versions and shares), or purge permanently. Expired trash is auto-purged after 7 days, deleting database records and disk files.

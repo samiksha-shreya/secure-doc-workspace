@@ -14,7 +14,7 @@ export default async function DocumentsPage() {
   return (
     <>
       <AppHeader user={user} />
-      <DocumentList key={user.id} documents={documents} />
+      <DocumentList key={user.id} documents={documents} user={user} />
     </>
   );
 }

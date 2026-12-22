@@ -13,3 +13,9 @@ export function timeAgo(iso: string, now = Date.now()): string {
 }
 
 export const ROLE_LABEL = { owner: "Owner", editor: "Can edit", viewer: "Can view" } as const;
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}

@@ -47,31 +47,76 @@ function excerpt(title: string, content: JSONContent): string {
 }
 const userView = (user: { _id: string; name: string; username: string; color: string }): User => ({ id: user._id, name: user.name, username: user.username, color: user.color });
 
-export async function listDocuments(db: Database, userId: string): Promise<DocumentSummary[]> {
+export interface ListDocumentsFilter {
+  q?: string;
+  type?: "all" | "pdf" | "csv" | "txt" | "rich";
+  scope?: "all" | "owned" | "shared" | "trash";
+}
+
+export async function listDocuments(db: Database, userId: string, filter: ListDocumentsFilter = {}): Promise<DocumentSummary[]> {
+  const baseFilter = await visibleDocumentFilter(db, userId);
+  const isTrash = filter.scope === "trash";
+  const query: Record<string, unknown> = {
+    ...baseFilter,
+    ...(isTrash ? { deletedAt: { $ne: null } } : { $or: [{ deletedAt: null }, { deletedAt: { $exists: false } }] }),
+  };
+  if (filter.type && filter.type !== "all") {
+    if (filter.type === "rich") {
+      query.kind = { $ne: "file" };
+    } else {
+      query.kind = "file";
+      query.fileType = filter.type;
+    }
+  }
+  const needle = filter.q?.trim().toLowerCase();
+  if (needle) {
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(escaped, "i");
+    query.$and = [...((query.$and as unknown[]) ?? []), { $or: [{ title: regex }, { filename: regex }] }];
+  }
+
   const [actor, groups, docs] = await Promise.all([
     db.domain.User.findById(userId).lean(),
     db.domain.Group.find({ memberIds: userId }, { _id: 1 }).lean(),
-    db.domain.Document.find(await visibleDocumentFilter(db, userId)).sort({ updatedAt: -1 }).lean(),
+    db.domain.Document.find(query).sort({ updatedAt: -1 }).lean(),
   ]);
   if (!actor) return [];
   const groupIds = new Set(groups.map((group) => group._id));
-  return Promise.all(docs.map(async (doc) => {
+  const items = await Promise.all(docs.map(async (doc): Promise<DocumentSummary | null> => {
     const role = resolveEffectiveDocumentRole(actor.accountRole, userId, doc, groupIds);
     if (!role) return null;
-    const [owner, updatedBy] = await Promise.all([db.domain.User.findById(doc.ownerId).lean(), db.domain.User.findById(doc.updatedBy).lean()]);
+    const [owner, updatedBy, deletedByUser] = await Promise.all([
+      db.domain.User.findById(doc.ownerId).lean(),
+      db.domain.User.findById(doc.updatedBy).lean(),
+      doc.deletedBy ? db.domain.User.findById(doc.deletedBy).lean() : Promise.resolve(null),
+    ]);
     if (!owner || !updatedBy) return null;
+    const kind = doc.kind ?? "rich";
     return {
       id: doc._id,
       title: doc.title,
+      kind,
+      fileType: doc.fileType,
+      filename: doc.filename,
+      size: doc.size,
+      currentVersionNumber: doc.currentVersionNumber,
       role,
       owner: userView(owner),
-      excerpt: excerpt(doc.title, doc.content),
-      preview: previewHtml(doc.content),
+      excerpt: kind === "file" ? `${doc.fileType?.toUpperCase() ?? "FILE"} · v${doc.currentVersionNumber ?? 1}` : excerpt(doc.title, doc.content),
+      preview: kind === "file" ? "" : previewHtml(doc.content),
+      createdAt: iso(doc.createdAt),
       updatedAt: iso(doc.updatedAt),
       updatedByName: updatedBy.name,
       sharedWithCount: (doc.shares?.length ?? 0) + (doc.groupShares?.length ?? 0),
+      deletedAt: doc.deletedAt ? iso(doc.deletedAt) : null,
+      deletedByName: deletedByUser?.name ?? null,
+      purgeAfter: doc.purgeAfter ? iso(doc.purgeAfter) : null,
     };
-  })).then((rows) => rows.filter((row): row is DocumentSummary => row !== null));
+  }));
+  const rows = items.filter((row): row is DocumentSummary => row !== null);
+  if (filter.scope === "owned") return rows.filter((d) => d.owner.id === userId);
+  if (filter.scope === "shared") return rows.filter((d) => d.owner.id !== userId);
+  return rows;
 }
 
 export async function createDocument(db: Database, userId: string, input: { id?: string; title?: string; content?: unknown } = {}) {
@@ -96,9 +141,35 @@ export async function getDocument(db: Database, userId: string, id: string): Pro
   const decision = await assertCan(db, userId, "documents:read", id);
   const doc = await db.domain.Document.findById(id).lean();
   if (!doc || !decision.documentRole) throw notFound();
-  const [owner, updatedBy] = await Promise.all([db.domain.User.findById(doc.ownerId).lean(), db.domain.User.findById(doc.updatedBy).lean()]);
+  if (doc.deletedAt && decision.accountRole !== "admin" && decision.documentRole !== "owner") {
+    throw notFound();
+  }
+  const [owner, updatedBy, deletedByUser] = await Promise.all([
+    db.domain.User.findById(doc.ownerId).lean(),
+    db.domain.User.findById(doc.updatedBy).lean(),
+    doc.deletedBy ? db.domain.User.findById(doc.deletedBy).lean() : Promise.resolve(null),
+  ]);
   if (!owner || !updatedBy) throw notFound();
-  return { id, role: decision.documentRole, title: doc.title, content: doc.content, version: doc.version, owner: userView(owner), updatedAt: iso(doc.updatedAt), updatedByName: updatedBy.name };
+  return {
+    id,
+    kind: doc.kind ?? "rich",
+    fileType: doc.fileType,
+    mimeType: doc.mimeType,
+    filename: doc.filename,
+    size: doc.size,
+    currentVersionNumber: doc.currentVersionNumber,
+    role: decision.documentRole,
+    title: doc.title,
+    content: doc.content,
+    version: doc.version,
+    owner: userView(owner),
+    createdAt: iso(doc.createdAt),
+    updatedAt: iso(doc.updatedAt),
+    updatedByName: updatedBy.name,
+    deletedAt: doc.deletedAt ? iso(doc.deletedAt) : null,
+    deletedByName: deletedByUser?.name ?? null,
+    purgeAfter: doc.purgeAfter ? iso(doc.purgeAfter) : null,
+  };
 }
 
 export async function renameDocument(db: Database, userId: string, id: string, title: string): Promise<void> {

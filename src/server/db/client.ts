@@ -24,6 +24,7 @@ export async function createDatabase(options: { url?: string; dataDir?: string; 
   }).asPromise();
   const db = connection as Database;
   db.domain = registerModels(connection);
+  await Promise.all(Object.values(db.domain).map((model) => model.init()));
   await seedDocuments(db);
   return db;
 }

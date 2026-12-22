@@ -1,7 +1,7 @@
 import { Schema, type Connection, type Model } from "mongoose";
 import { randomUUID } from "node:crypto";
 import type { JSONContent } from "@tiptap/core";
-import type { AccountRole } from "@/lib/types";
+import type { AccountRole, DocumentFileType, DocumentKind } from "@/lib/types";
 
 export interface UserRecord {
   _id: string;
@@ -19,6 +19,12 @@ export interface GroupShareRecord { groupId: string; role: "viewer" | "editor"; 
 export interface VersionSnapshot { _id: string; title: string; content: JSONContent; authorId: string; createdAt: Date }
 export interface DocumentRecord {
   _id: string;
+  kind: DocumentKind;
+  fileType?: DocumentFileType;
+  mimeType?: string;
+  filename?: string;
+  size?: number;
+  currentVersionNumber?: number;
   ownerId: string;
   title: string;
   content: JSONContent;
@@ -29,9 +35,32 @@ export interface DocumentRecord {
   shares: ShareRecord[];
   groupShares: GroupShareRecord[];
   versions: VersionSnapshot[];
+  deletedAt?: Date | null;
+  deletedBy?: string | null;
+  purgeAfter?: Date | null;
 }
 export interface GroupRecord { _id: string; name: string; memberIds: string[]; createdBy: string; createdAt: Date }
-export interface VersionRecord { _id: string; documentId: string; title: string; content: JSONContent; authorId: string; createdAt: Date }
+export interface VersionRecord {
+  _id: string;
+  documentId: string;
+  number: number;
+  filename: string;
+  fileType: DocumentFileType;
+  mimeType: string;
+  size: number;
+  storageKey: string;
+  uploadedBy: string;
+  createdAt: Date;
+}
+export interface ShareLinkRecord {
+  _id: string;
+  documentId: string;
+  tokenHash: string;
+  createdBy: string;
+  expiresAt: Date;
+  revokedAt?: Date | null;
+  createdAt: Date;
+}
 export interface FileRecord { _id: string; documentId: string; kind: "image" | "attachment"; name: string; type: string; size: number; data: Buffer; addedBy: string; addedAt: Date }
 export interface CommentRecord { _id: string; documentId: string; parentId?: string; authorId: string; quote: string; body: string; resolved: boolean; createdAt: Date }
 export interface PresenceRecord { documentId: string; userId: string; lastSeen: Date }
@@ -50,6 +79,12 @@ const userSchema = new Schema<UserRecord>({
 
 const documentSchema = new Schema<DocumentRecord>({
   _id: { type: String, default: () => randomUUID() },
+  kind: { type: String, enum: ["rich", "file"], default: "rich", required: true },
+  fileType: { type: String, enum: ["pdf", "csv", "txt"] },
+  mimeType: String,
+  filename: String,
+  size: Number,
+  currentVersionNumber: Number,
   ownerId: { type: String, required: true, index: true },
   title: { type: String, required: true },
   content: { type: Schema.Types.Mixed, required: true },
@@ -58,16 +93,35 @@ const documentSchema = new Schema<DocumentRecord>({
   shares: { type: [new Schema({ userId: String, role: String, createdAt: Date }, { _id: false })], default: [] },
   groupShares: { type: [new Schema({ groupId: String, role: String, createdAt: Date }, { _id: false })], default: [] },
   versions: { type: [new Schema({ _id: String, title: String, content: Schema.Types.Mixed, authorId: String, createdAt: Date }, { _id: false })], default: [] },
+  deletedAt: { type: Date, default: null, index: true },
+  deletedBy: { type: String, default: null },
+  purgeAfter: { type: Date, default: null, index: true },
 }, { timestamps: true, versionKey: false });
 documentSchema.index({ "shares.userId": 1, updatedAt: -1 });
 documentSchema.index({ "groupShares.groupId": 1, updatedAt: -1 });
+documentSchema.index({ ownerId: 1, deletedAt: 1, updatedAt: -1 });
 
 const versionSchema = new Schema<VersionRecord>({
   _id: { type: String, default: () => randomUUID() },
   documentId: { type: String, required: true, index: true },
-  title: String,
-  content: Schema.Types.Mixed,
-  authorId: String,
+  number: { type: Number, required: true },
+  filename: { type: String, required: true },
+  fileType: { type: String, enum: ["pdf", "csv", "txt"], required: true },
+  mimeType: { type: String, required: true },
+  size: { type: Number, required: true },
+  storageKey: { type: String, required: true },
+  uploadedBy: { type: String, required: true },
+  createdAt: { type: Date, default: Date.now },
+}, { versionKey: false });
+versionSchema.index({ documentId: 1, number: 1 }, { unique: true });
+
+const shareLinkSchema = new Schema<ShareLinkRecord>({
+  _id: { type: String, default: () => randomUUID() },
+  documentId: { type: String, required: true, index: true },
+  tokenHash: { type: String, required: true, unique: true },
+  createdBy: { type: String, required: true },
+  expiresAt: { type: Date, required: true, index: true },
+  revokedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 }, { versionKey: false });
 
@@ -114,6 +168,7 @@ export interface Models {
   User: Model<UserRecord>;
   Document: Model<DocumentRecord>;
   Version: Model<VersionRecord>;
+  ShareLink: Model<ShareLinkRecord>;
   File: Model<FileRecord>;
   Comment: Model<CommentRecord>;
   Presence: Model<PresenceRecord>;
@@ -125,6 +180,7 @@ export function registerModels(connection: Connection): Models {
     User: connection.model<UserRecord>("User", userSchema),
     Document: connection.model<DocumentRecord>("Document", documentSchema),
     Version: connection.model<VersionRecord>("DocumentVersion", versionSchema),
+    ShareLink: connection.model<ShareLinkRecord>("ShareLink", shareLinkSchema),
     File: connection.model<FileRecord>("DocumentFile", fileSchema),
     Comment: connection.model<CommentRecord>("Comment", commentSchema),
     Presence: connection.model<PresenceRecord>("Presence", presenceSchema),

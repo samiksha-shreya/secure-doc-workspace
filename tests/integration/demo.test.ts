@@ -14,10 +14,10 @@ it("gives each visitor a workspace of their own and deletes it after a day", asy
 
   // A demo account can't be pulled into someone's real document, so it can always be deleted.
   const real = (await createDocument(db, "alice", { title: "Real" })).id;
-  const [{ username }] = await db.query<{ username: string }>("SELECT username FROM users WHERE id = $1", [demo.userId]);
-  await expect(shareDocument(db, "alice", real, username, "editor")).rejects.toMatchObject({ status: 404 });
+  const guest = await db.domain.User.findById(demo.userId).lean();
+  await expect(shareDocument(db, "alice", real, guest!.username, "editor")).rejects.toMatchObject({ status: 404 });
 
-  await db.query("UPDATE users SET demo_until = now() - interval '1 minute' WHERE id = $1 OR username LIKE 'maya-%'", [demo.userId]);
+  await db.domain.User.updateMany({ $or: [{ _id: demo.userId }, { username: /^maya-/ }] }, { $set: { demoUntil: new Date(Date.now() - 60_000) } });
   const next = await createDemo(db);
   expect(await listDocuments(db, demo.userId)).toEqual([]);
   expect(await listDocuments(db, next.userId)).toHaveLength(documents.length);

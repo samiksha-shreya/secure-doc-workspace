@@ -1,18 +1,10 @@
-import { PGlite } from "@electric-sql/pglite";
 import { expect, it } from "vitest";
-import type { Queryable } from "@/server/db/client";
-import { MIGRATIONS } from "@/server/db/migrations";
+import { createDatabase } from "@/server/db/client";
 
-it("turns existing emails into unique usernames", async () => {
-  const pg = new PGlite();
-  const db: Queryable = { query: async <T>(sql: string, params: unknown[] = []) => (await pg.query<T>(sql, params)).rows };
-  for (const migration of MIGRATIONS.slice(0, 4)) await migration(db);
-  for (const [id, email] of [["x1", "alice@other.com"], ["x2", "jo+tag@a.com"], ["x3", "jotag@b.com"]]) {
-    await db.query("INSERT INTO users (id, name, email, color, password_hash) VALUES ($1, 'n', $2, '#000', 'x')", [id, email]);
-  }
-  await MIGRATIONS[4](db);
-  const users = await db.query<{ id: string; username: string }>("SELECT id, username FROM users");
-  expect(Object.fromEntries(users.map((user) => [user.id, user.username]))).toEqual({
-    alice: "alice", ben: "ben", priya: "priya", sam: "sam", x1: "alice-2", x2: "jotag", x3: "jotag-2",
-  });
+it("connects to MongoDB, seeds the workspace and creates unique indexes", async () => {
+  const db = await createDatabase();
+  expect((await db.domain.User.find().sort({ username: 1 }).lean()).map((user) => user.username)).toEqual(["alice", "ben", "priya", "sam"]);
+  const indexes = await db.domain.User.collection.indexes();
+  expect(indexes.some((index) => index.unique && index.key?.username === 1)).toBe(true);
+  expect(await db.domain.Document.countDocuments()).toBeGreaterThan(0);
 });

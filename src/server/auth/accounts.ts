@@ -15,40 +15,34 @@ export async function createAccount(
   input: { name: string; username: string; password: string },
 ): Promise<User> {
   const color = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
-  const [user] = await db.query<User>(
-    `INSERT INTO users (id, name, username, color, password_hash)
-     VALUES (gen_random_uuid()::text, $1, lower($2), $3, $4)
-     ON CONFLICT (username) DO NOTHING RETURNING id, name, username, color`,
-    [input.name, input.username, color, await hashPassword(input.password)],
-  );
-  if (!user) throw new ApiError(409, "That username is taken. Try another one.");
-  return user;
+  try {
+    const user = await db.domain.User.create({ name: input.name, username: input.username.toLowerCase(), color,
+      passwordHash: await hashPassword(input.password), failedLogins: 0 });
+    return { id: user.id, name: user.name, username: user.username, color: user.color };
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) throw new ApiError(409, "That username is taken. Try another one.");
+    throw error;
+  }
 }
 
 export async function signIn(db: Queryable, login: string, password: string): Promise<User> {
   // Browsers may fill in an address saved before usernames. Its first part became the username.
   const username = login.split("@")[0];
-  const [row] = await db.query<User & { password_hash: string; locked: boolean }>(
-    `SELECT id, name, username, color, password_hash, coalesce(locked_until > now(), false) AS locked
-     FROM users WHERE username = lower($1)`,
-    [username],
-  );
-  if (row?.locked) throw new ApiError(429, "Too many failed attempts. Wait 5 minutes and try again.");
-  const matches = await verifyPassword(password, row?.password_hash ?? (await decoyHash));
+  const row = await db.domain.User.findOne({ username: username.toLowerCase() }).lean();
+  if (row?.lockedUntil && row.lockedUntil > new Date()) throw new ApiError(429, "Too many failed attempts. Wait 5 minutes and try again.");
+  const matches = await verifyPassword(password, row?.passwordHash ?? (await decoyHash));
   if (!row || !matches) {
-    if (row) await recordFailure(db, row.id);
+    if (row) await recordFailure(db, row._id);
     throw new ApiError(401, "That username and password don't match.");
   }
-  await db.query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", [row.id]);
-  return { id: row.id, name: row.name, username: row.username, color: row.color };
+  await db.domain.User.updateOne({ _id: row._id }, { $set: { failedLogins: 0 }, $unset: { lockedUntil: 1 } });
+  return { id: row._id, name: row.name, username: row.username, color: row.color };
 }
 
 async function recordFailure(db: Queryable, userId: string) {
-  await db.query(
-    `UPDATE users SET
-       failed_logins = CASE WHEN failed_logins + 1 >= ${MAX_FAILED_LOGINS} THEN 0 ELSE failed_logins + 1 END,
-       locked_until = CASE WHEN failed_logins + 1 >= ${MAX_FAILED_LOGINS} THEN now() + interval '${LOCK_PERIOD}' END
-     WHERE id = $1`,
-    [userId],
-  );
+  const user = await db.domain.User.findById(userId);
+  if (!user) return;
+  user.failedLogins += 1;
+  if (user.failedLogins >= MAX_FAILED_LOGINS) { user.failedLogins = 0; user.lockedUntil = new Date(Date.now() + 5 * 60_000); }
+  await user.save();
 }

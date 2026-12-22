@@ -59,6 +59,6 @@ describe("images and attachments", () => {
     const src = (await getDocument(db, "alice", created.id)).content.content?.[0].attrs?.src as string;
     expect((await readFile(db, "alice", created.id, src.split("/").pop()!)).type).toBe("image/png");
     await deleteDocument(db, "alice", created.id);
-    expect(await db.query("SELECT id FROM document_files WHERE document_id = $1", [created.id])).toEqual([]);
+    expect(await db.domain.File.countDocuments({ documentId: created.id })).toBe(0);
   });
 });

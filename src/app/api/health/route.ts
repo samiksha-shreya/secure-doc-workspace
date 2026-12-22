@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const db = await getDatabase();
-    await db.query("SELECT 1");
+    await db.db?.admin().ping();
     return NextResponse.json({ status: "ok" });
   } catch (error) {
     console.error(error);

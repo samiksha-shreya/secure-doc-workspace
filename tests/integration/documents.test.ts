@@ -5,7 +5,7 @@ import {
   removeCollaborator, renameDocument, restoreVersion, saveContent, shareDocument, syncDocument,
 } from "@/server/documents/documents";
 
-// Runs the real SQL against an in-memory Postgres: nothing is mocked.
+// Runs against a real ephemeral MongoDB: nothing is mocked.
 let db: Database;
 beforeAll(async () => {
   db = await createDatabase({});

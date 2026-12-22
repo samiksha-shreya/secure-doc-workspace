@@ -38,9 +38,7 @@ export async function currentUser(): Promise<Account | null> {
     return null; // Expired or tampered with: treat as signed out.
   }
   const db = await getDatabase();
-  const [user] = await db.query<Account>(
-    "SELECT id, name, username, color, demo_until IS NOT NULL AS demo FROM users WHERE id = $1 AND (demo_until IS NULL OR demo_until > now())",
-    [userId],
-  );
-  return user ?? null;
+  const user = await db.domain.User.findById(userId).lean();
+  if (!user || (user.demoUntil && user.demoUntil <= new Date())) return null;
+  return { id: user._id, name: user.name, username: user.username, color: user.color, demo: Boolean(user.demoUntil) };
 }

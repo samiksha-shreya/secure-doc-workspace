@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { JSONContent } from "@tiptap/core";
 import { hashPassword } from "@/server/auth/passwords";
 import { markdownToDocument } from "@/server/conversion/convert";
-import type { Database, Queryable } from "@/server/db/client";
+import type { Database } from "@/server/db/client";
 import { ApiError } from "@/server/http/errors";
 import { DEMO_DOCUMENTS } from "./content";
 
@@ -16,51 +16,32 @@ export interface Demo { userId: string; documentIds: string[] }
  */
 export async function createDemo(db: Database): Promise<Demo> {
   const password = await hashPassword(randomUUID()); // Nobody signs in to these with a password.
-  return db.transaction(async (tx) => {
-    await deleteExpired(tx);
-    const [{ recent }] = await tx.query<{ recent: number }>(
-      "SELECT count(*)::int / 2 AS recent FROM users WHERE demo_until > now() + interval '23 hours'",
-    );
-    if (recent >= MAX_DEMOS_PER_HOUR) throw new ApiError(429, "The demo is busy right now. Try again soon, or create an account.");
-
-    const tag = randomBytes(4).toString("hex");
-    const people = { guest: randomUUID(), maya: randomUUID() };
-    for (const [id, name, username, color] of [
-      [people.guest, "Guest", `guest-${tag}`, "#1f5f8b"],
-      [people.maya, "Maya Lind", `maya-${tag}`, "#8b2f5c"],
-    ]) {
-      await tx.query(
-        `INSERT INTO users (id, name, username, color, password_hash, demo_until)
-         VALUES ($1, $2, $3, $4, $5, now() + interval '1 day')`,
-        [id, name, username, color, password],
-      );
-    }
-
-    const documentIds: string[] = [];
-    for (const { title, owner, role, hoursAgo, markdown, comment } of DEMO_DOCUMENTS) {
-      const thread = randomUUID();
-      const content = markdownToDocument(markdown);
-      if (comment) markQuote(content, comment.quote, thread);
-      const [{ id }] = await tx.query<{ id: string }>(
-        `INSERT INTO documents (owner_id, title, content, updated_by, updated_at)
-         VALUES ($1, $2, $3::jsonb, $4, now() - $5 * interval '1 hour') RETURNING id`,
-        [people[owner], title, JSON.stringify(content), people.maya, hoursAgo],
-      );
-      documentIds.push(id);
-      if (role) {
-        await tx.query("INSERT INTO document_shares (document_id, user_id, role) VALUES ($1, $2, $3)", [
-          id, owner === "guest" ? people.maya : people.guest, role,
-        ]);
-      }
-      if (comment) {
-        const add = `INSERT INTO comments (id, document_id, parent_id, author_id, quote, body, created_at)
-                     VALUES ($1, $2, $3, $4, $5, $6, now() - $7 * interval '1 minute')`;
-        await tx.query(add, [thread, id, null, people.maya, comment.quote, comment.body, 50]);
-        await tx.query(add, [randomUUID(), id, thread, people.guest, "", comment.reply, 40]);
-      }
-    }
-    return { userId: people.guest, documentIds };
-  });
+  await deleteExpired(db);
+  const recent = await db.domain.User.countDocuments({ demoUntil: { $gt: new Date(Date.now() + 23 * 60 * 60_000) } });
+  if (recent / 2 >= MAX_DEMOS_PER_HOUR) throw new ApiError(429, "The demo is busy right now. Try again soon, or create an account.");
+  const tag = randomBytes(4).toString("hex");
+  const people = { guest: randomUUID(), maya: randomUUID() };
+  const demoUntil = new Date(Date.now() + 24 * 60 * 60_000);
+  await db.domain.User.insertMany([
+    { _id: people.guest, name: "Guest", username: `guest-${tag}`, color: "#1f5f8b", passwordHash: password, demoUntil },
+    { _id: people.maya, name: "Maya Lind", username: `maya-${tag}`, color: "#8b2f5c", passwordHash: password, demoUntil },
+  ]);
+  const documentIds: string[] = [];
+  for (const { title, owner, role, hoursAgo, markdown, comment } of DEMO_DOCUMENTS) {
+    const thread = randomUUID();
+    const content = markdownToDocument(markdown);
+    if (comment) markQuote(content, comment.quote, thread);
+    const id = randomUUID();
+    const shares = role ? [{ userId: owner === "guest" ? people.maya : people.guest, role, createdAt: new Date() }] : [];
+    await db.domain.Document.create({ _id: id, ownerId: people[owner], title, content, updatedBy: people.maya, version: 1, shares,
+      createdAt: new Date(Date.now() - hoursAgo * 60 * 60_000), updatedAt: new Date(Date.now() - hoursAgo * 60 * 60_000), versions: [] });
+    documentIds.push(id);
+    if (comment) await db.domain.Comment.insertMany([
+      { _id: thread, documentId: id, authorId: people.maya, quote: comment.quote, body: comment.body, resolved: false, createdAt: new Date(Date.now() - 50 * 60_000) },
+      { _id: randomUUID(), documentId: id, parentId: thread, authorId: people.guest, quote: "", body: comment.reply, resolved: false, createdAt: new Date(Date.now() - 40 * 60_000) },
+    ]);
+  }
+  return { userId: people.guest, documentIds };
 }
 
 /** Highlights the first text that matches exactly, the way the editor marks a comment. */
@@ -73,7 +54,11 @@ function markQuote(node: JSONContent, quote: string, id: string): boolean {
 }
 
 /** Demo accounts can't join other people's documents, so removing their own documents removes every trace. */
-async function deleteExpired(tx: Queryable) {
-  await tx.query("DELETE FROM documents WHERE owner_id IN (SELECT id FROM users WHERE demo_until < now())");
-  await tx.query("DELETE FROM users WHERE demo_until < now()");
+async function deleteExpired(db: Database) {
+  const users = await db.domain.User.find({ demoUntil: { $lt: new Date() } }, { _id: 1 }).lean();
+  const ids = users.map((user) => user._id);
+  if (!ids.length) return;
+  const docs = await db.domain.Document.find({ ownerId: { $in: ids } }, { _id: 1 }).lean();
+  const documentIds = docs.map((doc) => doc._id);
+  await Promise.all([db.domain.Document.deleteMany({ _id: { $in: documentIds } }), db.domain.Comment.deleteMany({ documentId: { $in: documentIds } }), db.domain.File.deleteMany({ documentId: { $in: documentIds } }), db.domain.User.deleteMany({ _id: { $in: ids } })]);
 }

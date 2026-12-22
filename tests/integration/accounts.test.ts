@@ -20,11 +20,9 @@ describe("accounts", () => {
   it("stores a salted hash, never the password", async () => {
     await createAccount(db, { name: "A", username: "a", password: "same password" });
     await createAccount(db, { name: "B", username: "b", password: "same password" });
-    const rows = await db.query<{ password_hash: string }>(
-      "SELECT password_hash FROM users WHERE username IN ('a', 'b')",
-    );
-    expect(rows[0].password_hash).not.toContain("same password");
-    expect(rows[0].password_hash).not.toBe(rows[1].password_hash);
+    const rows = await db.domain.User.find({ username: { $in: ["a", "b"] } }).lean();
+    expect(rows[0].passwordHash).not.toContain("same password");
+    expect(rows[0].passwordHash).not.toBe(rows[1].passwordHash);
   });
 
   it("refuses a second account for the same username", async () => {

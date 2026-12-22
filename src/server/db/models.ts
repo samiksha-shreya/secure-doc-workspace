@@ -1,0 +1,36 @@
+import { Schema, type Connection, type Model } from "mongoose";
+import { randomUUID } from "node:crypto";
+import type { JSONContent } from "@tiptap/core";
+
+export interface UserRecord { _id: string; name: string; username: string; color: string; passwordHash: string; failedLogins: number; lockedUntil?: Date; demoUntil?: Date }
+export interface ShareRecord { userId: string; role: "viewer" | "editor"; createdAt: Date }
+export interface VersionSnapshot { _id: string; title: string; content: JSONContent; authorId: string; createdAt: Date }
+export interface DocumentRecord { _id: string; ownerId: string; title: string; content: JSONContent; version: number; updatedBy: string; createdAt: Date; updatedAt: Date; shares: ShareRecord[]; versions: VersionSnapshot[] }
+export interface VersionRecord { _id: string; documentId: string; title: string; content: JSONContent; authorId: string; createdAt: Date }
+export interface FileRecord { _id: string; documentId: string; kind: "image" | "attachment"; name: string; type: string; size: number; data: Buffer; addedBy: string; addedAt: Date }
+export interface CommentRecord { _id: string; documentId: string; parentId?: string; authorId: string; quote: string; body: string; resolved: boolean; createdAt: Date }
+export interface PresenceRecord { documentId: string; userId: string; lastSeen: Date }
+
+const userSchema = new Schema<UserRecord>({ _id: { type: String, default: () => randomUUID() }, name: { type: String, required: true }, username: { type: String, required: true, lowercase: true, unique: true }, color: { type: String, required: true }, passwordHash: { type: String, required: true }, failedLogins: { type: Number, default: 0 }, lockedUntil: Date, demoUntil: Date }, { versionKey: false });
+const documentSchema = new Schema<DocumentRecord>({ _id: { type: String, default: () => randomUUID() }, ownerId: { type: String, required: true, index: true }, title: { type: String, required: true }, content: { type: Schema.Types.Mixed, required: true }, version: { type: Number, default: 1 }, updatedBy: { type: String, required: true }, shares: { type: [new Schema({ userId: String, role: String, createdAt: Date }, { _id: false })], default: [] }, versions: { type: [new Schema({ _id: String, title: String, content: Schema.Types.Mixed, authorId: String, createdAt: Date }, { _id: false })], default: [] } }, { timestamps: true, versionKey: false });
+documentSchema.index({ "shares.userId": 1, updatedAt: -1 });
+const versionSchema = new Schema<VersionRecord>({ _id: { type: String, default: () => randomUUID() }, documentId: { type: String, required: true, index: true }, title: String, content: Schema.Types.Mixed, authorId: String, createdAt: { type: Date, default: Date.now } }, { versionKey: false });
+const fileSchema = new Schema<FileRecord>({ _id: { type: String, default: () => randomUUID() }, documentId: { type: String, required: true, index: true }, kind: String, name: String, type: String, size: Number, data: Buffer, addedBy: String, addedAt: { type: Date, default: Date.now } }, { versionKey: false });
+const commentSchema = new Schema<CommentRecord>({ _id: { type: String, default: () => randomUUID() }, documentId: { type: String, required: true, index: true }, parentId: String, authorId: String, quote: String, body: String, resolved: { type: Boolean, default: false }, createdAt: { type: Date, default: Date.now } }, { versionKey: false });
+const presenceSchema = new Schema<PresenceRecord>({ documentId: String, userId: String, lastSeen: Date }, { versionKey: false });
+presenceSchema.index({ documentId: 1, userId: 1 }, { unique: true });
+
+export interface Models {
+  User: Model<UserRecord>; Document: Model<DocumentRecord>; Version: Model<VersionRecord>;
+  File: Model<FileRecord>; Comment: Model<CommentRecord>; Presence: Model<PresenceRecord>;
+}
+export function registerModels(connection: Connection): Models {
+  return {
+    User: connection.model<UserRecord>("User", userSchema),
+    Document: connection.model<DocumentRecord>("Document", documentSchema),
+    Version: connection.model<VersionRecord>("DocumentVersion", versionSchema),
+    File: connection.model<FileRecord>("DocumentFile", fileSchema),
+    Comment: connection.model<CommentRecord>("Comment", commentSchema),
+    Presence: connection.model<PresenceRecord>("Presence", presenceSchema),
+  };
+}

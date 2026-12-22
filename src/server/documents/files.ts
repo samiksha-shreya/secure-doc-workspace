@@ -3,7 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { Attachment } from "@/lib/types";
 import { MAX_FILE_BYTES, MAX_FILE_LABEL } from "@/lib/upload-limits";
 import type { ImportedFile } from "@/server/conversion/convert";
-import type { Database, Queryable } from "@/server/db/client";
+import type { Database } from "@/server/db/client";
 import { createDocument, requireRole } from "./documents";
 import { ApiError } from "@/server/http/errors";
 import { imageType } from "@/server/conversion/image-type";
@@ -19,9 +19,9 @@ export interface NewFile {
   kind: "image" | "attachment";
 }
 
-/** Files live in Postgres, so they share the document's access rules, deletion and backups. */
+/** File bytes stay behind the same document access checks as their metadata. */
 export async function addFile(
-  db: Queryable, userId: string, documentId: string, file: NewFile, id: string = randomUUID(),
+  db: Database, userId: string, documentId: string, file: NewFile, id: string = randomUUID(),
 ): Promise<Attachment> {
   await requireRole(db, documentId, userId, ["owner", "editor"]);
   if (file.data.length === 0) throw new ApiError(400, `"${file.name}" is empty.`);
@@ -29,51 +29,37 @@ export async function addFile(
   const type = imageType(file.data);
   if (file.kind === "image" && !type) throw new ApiError(415, "Use a PNG, JPEG, GIF or WebP image.");
 
-  const [{ used }] = await db.query<{ used: number }>(
-    "SELECT coalesce(sum(size), 0)::int AS used FROM document_files WHERE document_id = $1",
-    [documentId],
-  );
+  const [usage] = await db.domain.File.aggregate<{ used: number }>([{ $match: { documentId } }, { $group: { _id: null, used: { $sum: "$size" } } }]);
+  const used = usage?.used ?? 0;
   if (used + file.data.length > MAX_DOCUMENT_BYTES) {
     throw new ApiError(413, "This document has reached its 50 MB limit for images and attachments.");
   }
   const name = file.name.replace(/[\u0000-\u001f]/g, "").slice(-200) || "file";
-  await db.query(
-    `INSERT INTO document_files (id, document_id, kind, name, type, size, data, added_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [id, documentId, file.kind, name, type ?? "application/octet-stream", file.data.length, file.data, userId],
-  );
+  await db.domain.File.create({ _id: id, documentId, kind: file.kind, name, type: type ?? "application/octet-stream", size: file.data.length, data: file.data, addedBy: userId });
   return { id, name, size: file.data.length, url: fileUrl(documentId, id) };
 }
 
-export async function listAttachments(db: Queryable, userId: string, documentId: string): Promise<Attachment[]> {
+export async function listAttachments(db: Database, userId: string, documentId: string): Promise<Attachment[]> {
   await requireRole(db, documentId, userId, ["owner", "editor", "viewer"]);
-  const rows = await db.query<{ id: string; name: string; size: number }>(
-    `SELECT id, name, size FROM document_files WHERE document_id = $1 AND kind = 'attachment' ORDER BY added_at`,
-    [documentId],
-  );
-  return rows.map((row) => ({ ...row, url: fileUrl(documentId, row.id) }));
+  const rows = await db.domain.File.find({ documentId, kind: "attachment" }).sort({ addedAt: 1 }).lean();
+  return rows.map((row) => ({ id: row._id, name: row.name, size: row.size, url: fileUrl(documentId, row._id) }));
 }
 
 export async function readFile(
-  db: Queryable, userId: string, documentId: string, fileId: string,
+  db: Database, userId: string, documentId: string, fileId: string,
 ): Promise<{ kind: NewFile["kind"]; name: string; type: string; data: Uint8Array }> {
   await requireRole(db, documentId, userId, ["owner", "editor", "viewer"]);
-  const [file] = await db.query<{ kind: NewFile["kind"]; name: string; type: string; data: Uint8Array }>(
-    "SELECT kind, name, type, data FROM document_files WHERE id = $1 AND document_id = $2",
-    [fileId, documentId],
-  );
+  const file = await db.domain.File.findOne({ _id: fileId, documentId });
   if (!file) throw new ApiError(404, "That file no longer exists.");
   return file;
 }
 
 /** Only attachments: an image may still be needed by an earlier version of the text. */
 export async function removeAttachment(
-  db: Queryable, userId: string, documentId: string, fileId: string,
+  db: Database, userId: string, documentId: string, fileId: string,
 ): Promise<void> {
   await requireRole(db, documentId, userId, ["owner", "editor"]);
-  await db.query("DELETE FROM document_files WHERE id = $1 AND document_id = $2 AND kind = 'attachment'", [
-    fileId, documentId,
-  ]);
+  await db.domain.File.deleteOne({ _id: fileId, documentId, kind: "attachment" });
 }
 
 // --- Importing files that contain images --------------------------------------
@@ -89,7 +75,7 @@ function placeImages(imported: ImportedFile, documentId: string) {
       ...(node.content && { content: node.content.map(visit) }),
     };
   };
-  const save = async (tx: Queryable, userId: string) => {
+  const save = async (tx: Database, userId: string) => {
     for (const { id, name, data } of images) await addFile(tx, userId, documentId, { name, data, kind: "image" }, id);
   };
   return { content: visit(imported.content), save };
@@ -98,11 +84,9 @@ function placeImages(imported: ImportedFile, documentId: string) {
 export async function createFromImport(db: Database, userId: string, imported: ImportedFile): Promise<{ id: string }> {
   const id = randomUUID();
   const { content, save } = placeImages(imported, id);
-  return db.transaction(async (tx) => {
-    await createDocument(tx, userId, { id, title: imported.title, content });
-    await save(tx, userId);
-    return { id };
-  });
+  await createDocument(db, userId, { id, title: imported.title, content });
+  await save(db, userId);
+  return { id };
 }
 
 /** Returns content ready to insert into an existing document. */
@@ -110,9 +94,7 @@ export async function convertForDocument(
   db: Database, userId: string, documentId: string, imported: ImportedFile,
 ): Promise<JSONContent> {
   const { content, save } = placeImages(imported, documentId);
-  await db.transaction(async (tx) => {
-    await requireRole(tx, documentId, userId, ["owner", "editor"]);
-    await save(tx, userId);
-  });
+  await requireRole(db, documentId, userId, ["owner", "editor"]);
+  await save(db, userId);
   return content;
 }

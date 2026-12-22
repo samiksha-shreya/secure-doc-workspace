@@ -10,6 +10,7 @@ export type Action =
   | "session:end"
   | "demo:create"
   | "health:read"
+  | "share-link:read"
   | "accounts:list"
   | "accounts:change-role"
   | "groups:list"
@@ -39,7 +40,7 @@ export interface PolicyDecision {
   documentRole?: Role;
 }
 
-const PUBLIC_ACTIONS = new Set<Action>(["auth:login", "auth:signup", "session:end", "demo:create", "health:read"]);
+const PUBLIC_ACTIONS = new Set<Action>(["auth:login", "auth:signup", "session:end", "demo:create", "health:read", "share-link:read"]);
 const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, owner: 2 };
 
 export function highestRole(roles: Role[]): Role | null {

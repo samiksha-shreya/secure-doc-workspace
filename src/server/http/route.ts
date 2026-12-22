@@ -13,7 +13,7 @@ interface Context<P> {
   db: Database;
 }
 
-const resourceId = z.string().min(1).max(100).regex(/^[a-z0-9-]+$/i);
+const resourceId = z.string().min(1).max(128).regex(/^[a-z0-9_-]+$/i);
 
 /** Wraps an authenticated handler with ID validation, live DB policy check, and consistent error formatting. */
 export function route<P extends Record<string, string> = Record<string, never>>(

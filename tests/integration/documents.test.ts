@@ -24,43 +24,43 @@ async function aliceDocument(text = "original") {
 describe("access control", () => {
   it("hides a document from people it isn't shared with", async () => {
     const id = await aliceDocument();
-    await expect(getDocument(db, "sam", id)).rejects.toEqual(status(404));
-    await expect(syncDocument(db, "sam", id, 0)).rejects.toEqual(status(404));
-    expect((await listDocuments(db, "sam")).map((d) => d.id)).not.toContain(id);
+    await expect(getDocument(db, "charlie", id)).rejects.toEqual(status(404));
+    await expect(syncDocument(db, "charlie", id, 0)).rejects.toEqual(status(404));
+    expect((await listDocuments(db, "charlie")).map((d) => d.id)).not.toContain(id);
   });
 
   it("lets a viewer read but not rename, edit, share, delete or see history", async () => {
     const id = await aliceDocument();
-    await shareDocument(db, "alice", id, "priya", "viewer");
+    await shareDocument(db, "alice", id, "david", "viewer");
 
-    expect((await getDocument(db, "priya", id)).role).toBe("viewer");
-    await expect(renameDocument(db, "priya", id, "Mine")).rejects.toEqual(status(403));
-    await expect(saveContent(db, "priya", id, { content: doc("x"), baseVersion: 1 })).rejects.toEqual(status(403));
-    await expect(shareDocument(db, "priya", id, "sam", "editor")).rejects.toEqual(status(403));
-    await expect(deleteDocument(db, "priya", id)).rejects.toEqual(status(403));
-    await expect(listVersions(db, "priya", id)).rejects.toEqual(status(403));
+    expect((await getDocument(db, "david", id)).role).toBe("viewer");
+    await expect(renameDocument(db, "david", id, "Mine")).rejects.toEqual(status(403));
+    await expect(saveContent(db, "david", id, { content: doc("x"), baseVersion: 1 })).rejects.toEqual(status(403));
+    await expect(shareDocument(db, "david", id, "charlie", "editor")).rejects.toEqual(status(403));
+    await expect(deleteDocument(db, "david", id)).rejects.toEqual(status(403));
+    await expect(listVersions(db, "david", id)).rejects.toEqual(status(403));
   });
 
   it("lets an editor change content but not sharing or deletion", async () => {
     const id = await aliceDocument();
-    await shareDocument(db, "alice", id, "BEN", "editor");
+    await shareDocument(db, "alice", id, "BOB", "editor");
 
-    await saveContent(db, "ben", id, { content: doc("from ben"), baseVersion: 1 });
-    expect((await getDocument(db, "alice", id)).updatedByName).toBe("Ben Ortiz");
-    await expect(shareDocument(db, "ben", id, "sam", "viewer")).rejects.toEqual(status(403));
-    await expect(removeCollaborator(db, "ben", id, "alice")).rejects.toEqual(status(403));
-    await expect(deleteDocument(db, "ben", id)).rejects.toEqual(status(403));
+    await saveContent(db, "bob", id, { content: doc("from bob"), baseVersion: 1 });
+    expect((await getDocument(db, "alice", id)).updatedByName).toBe("Bob");
+    await expect(shareDocument(db, "bob", id, "charlie", "viewer")).rejects.toEqual(status(403));
+    await expect(removeCollaborator(db, "bob", id, "alice")).rejects.toEqual(status(403));
+    await expect(deleteDocument(db, "bob", id)).rejects.toEqual(status(403));
   });
 
   it("applies role changes and removal immediately", async () => {
     const id = await aliceDocument();
-    await shareDocument(db, "alice", id, "ben", "editor");
-    await shareDocument(db, "alice", id, "ben", "viewer");
+    await shareDocument(db, "alice", id, "bob", "editor");
+    await shareDocument(db, "alice", id, "bob", "viewer");
     expect(await listCollaborators(db, "alice", id)).toHaveLength(2);
-    await expect(saveContent(db, "ben", id, { content: doc("x"), baseVersion: 1 })).rejects.toEqual(status(403));
+    await expect(saveContent(db, "bob", id, { content: doc("x"), baseVersion: 1 })).rejects.toEqual(status(403));
 
-    await removeCollaborator(db, "alice", id, "ben");
-    await expect(getDocument(db, "ben", id)).rejects.toEqual(status(404));
+    await removeCollaborator(db, "alice", id, "bob");
+    await expect(getDocument(db, "bob", id)).rejects.toEqual(status(404));
   });
 
   it("rejects sharing with yourself or an unknown username", async () => {
@@ -71,24 +71,24 @@ describe("access control", () => {
 
   it("separates owned from shared documents in the list", async () => {
     const id = await aliceDocument();
-    await shareDocument(db, "alice", id, "ben", "editor");
+    await shareDocument(db, "alice", id, "bob", "editor");
     const mine = (await listDocuments(db, "alice")).find((d) => d.id === id);
-    const theirs = (await listDocuments(db, "ben")).find((d) => d.id === id);
+    const theirs = (await listDocuments(db, "bob")).find((d) => d.id === id);
     expect(mine).toMatchObject({ role: "owner", sharedWithCount: 1 });
-    expect(theirs).toMatchObject({ role: "editor", owner: { name: "Alice Chen" } });
+    expect(theirs).toMatchObject({ role: "editor", owner: { name: "Alice" } });
   });
 });
 
 describe("saving", () => {
   it("rejects a stale save instead of overwriting someone else's work", async () => {
     const id = await aliceDocument();
-    await shareDocument(db, "alice", id, "ben", "editor");
-    await saveContent(db, "ben", id, { content: doc("ben's edit"), baseVersion: 1 });
+    await shareDocument(db, "alice", id, "bob", "editor");
+    await saveContent(db, "bob", id, { content: doc("bob's edit"), baseVersion: 1 });
 
     await expect(saveContent(db, "alice", id, { content: doc("alice's edit"), baseVersion: 1 })).rejects.toEqual(
       expect.objectContaining({ status: 409, details: { currentVersion: 2 } }),
     );
-    expect((await getDocument(db, "alice", id)).content).toEqual(doc("ben's edit"));
+    expect((await getDocument(db, "alice", id)).content).toEqual(doc("bob's edit"));
   });
 
   it("lets exactly one of two simultaneous saves win", async () => {
@@ -138,13 +138,13 @@ describe("saving", () => {
 
   it("sends newer content only to clients that are behind, and reports who else is here", async () => {
     const id = await aliceDocument();
-    await shareDocument(db, "alice", id, "ben", "editor");
-    await syncDocument(db, "ben", id, 1);
-    await saveContent(db, "ben", id, { content: doc("new"), baseVersion: 1 });
+    await shareDocument(db, "alice", id, "bob", "editor");
+    await syncDocument(db, "bob", id, 1);
+    await saveContent(db, "bob", id, { content: doc("new"), baseVersion: 1 });
 
     const behind = await syncDocument(db, "alice", id, 1);
     expect(behind.content).toEqual(doc("new"));
-    expect(behind.present.map((u) => u.id)).toEqual(["ben"]);
+    expect(behind.present.map((u) => u.id)).toEqual(["bob"]);
     expect((await syncDocument(db, "alice", id, 2)).content).toBeUndefined();
   });
 });
@@ -152,14 +152,14 @@ describe("saving", () => {
 describe("version history", () => {
   it("groups one person's rapid saves, and keeps the text when the author changes", async () => {
     const id = await aliceDocument("v1");
-    await shareDocument(db, "alice", id, "ben", "editor");
+    await shareDocument(db, "alice", id, "bob", "editor");
     await saveContent(db, "alice", id, { content: doc("v2"), baseVersion: 1 });
     await saveContent(db, "alice", id, { content: doc("v3"), baseVersion: 2 });
     expect(await listVersions(db, "alice", id)).toHaveLength(1);
 
-    await saveContent(db, "ben", id, { content: doc("v4"), baseVersion: 3 });
+    await saveContent(db, "bob", id, { content: doc("v4"), baseVersion: 3 });
     const [latest] = await listVersions(db, "alice", id);
-    expect(latest.authorName).toBe("Alice Chen");
+    expect(latest.authorName).toBe("Alice");
     expect((await getVersion(db, "alice", id, latest.id)).content).toEqual(doc("v3"));
   });
 
@@ -178,18 +178,18 @@ describe("version history", () => {
 
   it("keeps a draft that lost a conflict, for editors only", async () => {
     const id = await aliceDocument();
-    await shareDocument(db, "alice", id, "priya", "viewer");
+    await shareDocument(db, "alice", id, "david", "viewer");
     await keepDraft(db, "alice", id, doc("my draft"));
     const [draft] = await listVersions(db, "alice", id);
     expect((await getVersion(db, "alice", id, draft.id)).content).toEqual(doc("my draft"));
-    await expect(keepDraft(db, "priya", id, doc("x"))).rejects.toEqual(status(403));
+    await expect(keepDraft(db, "david", id, doc("x"))).rejects.toEqual(status(403));
   });
 
   it("won't read a version through a different document", async () => {
     const a = await aliceDocument();
     await saveContent(db, "alice", a, { content: doc("x"), baseVersion: 1 });
     const [version] = await listVersions(db, "alice", a);
-    const b = (await createDocument(db, "ben", { title: "Other" })).id;
-    await expect(getVersion(db, "ben", b, version.id)).rejects.toEqual(status(404));
+    const b = (await createDocument(db, "bob", { title: "Other" })).id;
+    await expect(getVersion(db, "bob", b, version.id)).rejects.toEqual(status(404));
   });
 });

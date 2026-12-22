@@ -5,7 +5,7 @@ export async function signInAs(browser: Browser, username: string): Promise<Page
   const page = await (await browser.newContext()).newPage();
   await page.goto("/login");
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password", { exact: true }).fill("inkwell-review");
+  await page.getByLabel("Password", { exact: true }).fill("datastride-demo-2026");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
   return page;
@@ -32,7 +32,7 @@ export async function typeAtEnd(page: Page, text: string) {
 export async function shareWithBen(page: Page) {
   const id = page.url().split("/").pop();
   const response = await page.request.post(`/api/documents/${id}/shares`, {
-    data: { username: "ben", role: "editor" },
+    data: { username: "bob", role: "editor" },
   });
   expect(response.ok()).toBe(true);
 }

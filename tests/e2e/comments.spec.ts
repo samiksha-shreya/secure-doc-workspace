@@ -15,13 +15,13 @@ test("comment on text, reply from another account, and resolve", async ({ browse
   await expect(highlighted).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expectSaved(alice);
 
-  const ben = await signInAs(browser, "ben");
-  await ben.goto(alice.url());
-  await expect(ben.getByRole("button", { name: "Comments (1 open)" })).toBeVisible();
-  await body(ben).locator("[data-comment]").click();
-  await expect(ben.getByText("Which date exactly?")).toBeVisible();
-  await ben.getByLabel("Reply").fill("The 10th.");
-  await ben.getByRole("button", { name: "Reply" }).click();
+  const bob = await signInAs(browser, "bob");
+  await bob.goto(alice.url());
+  await expect(bob.getByRole("button", { name: "Comments (1 open)" })).toBeVisible();
+  await body(bob).locator("[data-comment]").click();
+  await expect(bob.getByText("Which date exactly?")).toBeVisible();
+  await bob.getByLabel("Reply").fill("The 10th.");
+  await bob.getByRole("button", { name: "Reply" }).click();
 
   await expect(alice.getByText("The 10th.")).toBeVisible({ timeout: 8000 });
   await alice.getByRole("button", { name: "Resolve", exact: true }).click();

@@ -12,23 +12,23 @@ const status = (code: number) => expect.objectContaining({ status: code });
 beforeAll(async () => {
   db = await createDatabase({});
   id = (await createDocument(db, "alice", { title: "Files" })).id;
-  await shareDocument(db, "alice", id, "priya", "viewer");
+  await shareDocument(db, "alice", id, "david", "viewer");
 });
 
 describe("images and attachments", () => {
   it("returns the same bytes to everyone with access, and nothing to anyone else", async () => {
     const file = await addFile(db, "alice", id, { name: "notes.pdf", data: Buffer.from([0, 1, 255]), kind: "attachment" });
-    expect([...(await readFile(db, "priya", id, file.id)).data]).toEqual([0, 1, 255]);
-    expect((await listAttachments(db, "priya", id)).map((a) => a.name)).toEqual(["notes.pdf"]);
-    await expect(readFile(db, "sam", id, file.id)).rejects.toEqual(status(404));
-    const other = (await createDocument(db, "sam", { title: "Other" })).id;
-    await expect(readFile(db, "sam", other, file.id)).rejects.toEqual(status(404));
+    expect([...(await readFile(db, "david", id, file.id)).data]).toEqual([0, 1, 255]);
+    expect((await listAttachments(db, "david", id)).map((a) => a.name)).toEqual(["notes.pdf"]);
+    await expect(readFile(db, "charlie", id, file.id)).rejects.toEqual(status(404));
+    const other = (await createDocument(db, "charlie", { title: "Other" })).id;
+    await expect(readFile(db, "charlie", other, file.id)).rejects.toEqual(status(404));
   });
 
   it("lets only editors add and remove", async () => {
     const file = await addFile(db, "alice", id, { name: "a.txt", data: Buffer.from("a"), kind: "attachment" });
-    await expect(addFile(db, "priya", id, { name: "b.txt", data: Buffer.from("b"), kind: "attachment" })).rejects.toEqual(status(403));
-    await expect(removeAttachment(db, "priya", id, file.id)).rejects.toEqual(status(403));
+    await expect(addFile(db, "david", id, { name: "b.txt", data: Buffer.from("b"), kind: "attachment" })).rejects.toEqual(status(403));
+    await expect(removeAttachment(db, "david", id, file.id)).rejects.toEqual(status(403));
     await removeAttachment(db, "alice", id, file.id);
     await expect(readFile(db, "alice", id, file.id)).rejects.toEqual(status(404));
   });

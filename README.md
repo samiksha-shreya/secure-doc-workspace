@@ -1,8 +1,8 @@
-# Inkwell
+# Secure Document Workspace
 
 A collaborative document editor. Write with rich text, add images and files, comment on each other's work, and share with specific people.
 
-**Live app:** https://inkwell-docs-nine.vercel.app
+Local assessment build. MongoDB must be available; see [Run locally](#run-locally).
 
 | Light | Dark (follows your system setting) |
 | --- | --- |
@@ -11,22 +11,22 @@ A collaborative document editor. Write with rich text, add images and files, com
 
 ## Try it
 
-**Quickest:** choose **Open the demo** on the [landing page](https://inkwell-docs-nine.vercel.app). It opens a private workspace with five documents, with no account needed, and is deleted after a day.
+**Quickest:** choose **Open the demo** on the landing page. It opens a private workspace with five documents, with no account needed, and is deleted after a day.
 
-To see sharing from both sides, create your own account or use these test accounts. The password for all four is `inkwell-review`.
+The four seeded accounts all use the password `datastride-demo-2026`.
 
 | Account | Starts with |
 | --- | --- |
-| alice | Owns "Q1 launch plan", shared with Ben (can edit) and Priya (can view) |
-| ben | Owns "Import service notes", shared with Alice (can view) |
-| priya | Has a private document, and can view Alice's |
-| sam | Nothing. Useful for testing "no access" |
+| alice | Alice · Admin · owns "Q1 launch plan" |
+| bob | Bob · Editor · owns "Import service notes" |
+| charlie | Charlie · Editor · no documents |
+| david | David · Viewer · owns "Interview notes: onboarding" and can view Alice's |
 
 1. Sign in as **Alice**. Open *Q1 launch plan* and edit it. It saves as you type.
-2. Open a **private window**, sign in as **Ben**, and open the same document from **Shared with me**. Edits and comments show up in the other window within about 4 seconds.
-3. Select some text as Alice and choose **Comment**. Reply as Ben, then resolve it.
+2. Open a **private window**, sign in as **Bob**, and open the same document from **Shared with me**. Edits and comments show up in the other window within about 4 seconds.
+3. Select some text as Alice and choose **Comment**. Reply as Bob, then resolve it.
 4. Type in both windows at the same moment. One person gets a choice: **Keep my version** or **Use their version**. The other version goes to **History**.
-5. As Alice, click **Share** and add `sam`, or an account you created.
+5. As Alice, click **Share** and add `charlie`, or an account you created.
 6. Import a file from the documents page, or drop it anywhere on that page. [`tests/fixtures/`](tests/fixtures) has some to try.
 
 ## What works
@@ -89,4 +89,4 @@ Vercel (Hobby) with Neon Postgres (free plan). Production needs two settings: `D
 ## More
 
 - [Architecture and trade-offs](docs/ARCHITECTURE.md)
-- [Issue log](https://github.com/samiksha-shreya/inkwell/issues?q=is%3Aissue): every bug found, and what was left out on purpose
+- [Issue log](https://github.com/samiksha-shreya/secure-doc-workspace/issues?q=is%3Aissue): bugs found and fixed during the migration

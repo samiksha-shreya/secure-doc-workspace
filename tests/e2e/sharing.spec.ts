@@ -44,27 +44,27 @@ test("create, format, share, and see edits arrive in another account", async ({ 
 
   // Alice shares with Ben as an editor.
   await alice.getByRole("button", { name: "Share" }).click();
-  await alice.getByLabel("Username").fill("ben");
+  await alice.getByLabel("Username").fill("bob");
   await alice.getByRole("dialog").getByRole("button", { name: "Share", exact: true }).click();
-  await expect(alice.getByRole("dialog").getByRole("listitem").filter({ hasText: "Ben Ortiz" })).toBeVisible();
+  await expect(alice.getByRole("dialog").getByRole("listitem").filter({ hasText: "Bob" })).toBeVisible();
   await alice.getByRole("button", { name: "Close" }).click();
 
   // Ben sees it under "Shared with me", opens it, and edits.
-  const ben = await signInAs(browser, "ben");
-  await ben.getByRole("tab", { name: /Shared with me/ }).click();
-  await ben.getByRole("link", { name: `Open ${title}` }).click();
-  await expect(ben.getByText(/Alice Chen's document · Can edit/)).toBeVisible();
-  await ben.getByLabel("Document body").click();
-  await ben.keyboard.press("End");
-  await ben.keyboard.type(" Ben was here.");
-  await expect(ben.getByTestId("save-status")).toHaveText("Saved");
+  const bob = await signInAs(browser, "bob");
+  await bob.getByRole("tab", { name: /Shared with me/ }).click();
+  await bob.getByRole("link", { name: `Open ${title}` }).click();
+  await expect(bob.getByText(/Alice's document · Can edit/)).toBeVisible();
+  await bob.getByLabel("Document body").click();
+  await bob.keyboard.press("End");
+  await bob.keyboard.type(" Ben was here.");
+  await expect(bob.getByTestId("save-status")).toHaveText("Saved");
 
   // Alice sees Ben in the document, and his edit appears without a reload.
-  await expect(alice.getByLabel(/Also here: Ben Ortiz/)).toBeVisible({ timeout: 15_000 });
+  await expect(alice.getByLabel(/Also here: Bob/)).toBeVisible({ timeout: 15_000 });
   await expect(alice.getByLabel("Document body")).toContainText("Ben was here.", { timeout: 15_000 });
 
   // Sam was never given access.
-  const sam = await signInAs(browser, "sam");
-  await sam.goto(alice.url());
-  await expect(sam.getByRole("heading", { name: "You can't open this document" })).toBeVisible();
+  const charlie = await signInAs(browser, "charlie");
+  await charlie.goto(alice.url());
+  await expect(charlie.getByRole("heading", { name: "You can't open this document" })).toBeVisible();
 });

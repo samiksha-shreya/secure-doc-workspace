@@ -125,7 +125,7 @@ export async function listCollaborators(db: Database, userId: string, id: string
 export async function shareDocument(db: Database, userId: string, id: string, username: string, role: ShareRole): Promise<void> {
   await requireRole(db, id, userId, OWNER_ONLY);
   const target = await db.domain.User.findOne({ username: username.trim().replace(/^@/, "").toLowerCase(), demoUntil: { $exists: false } }).lean();
-  if (!target) throw new ApiError(404, `Nobody on Inkwell is called "${username.trim()}". Check the spelling, or ask them to sign up.`);
+  if (!target) throw new ApiError(404, `Nobody in this workspace is called "${username.trim()}". Check the spelling, or ask them to sign up.`);
   if (target._id === userId) throw new ApiError(400, "You already own this document.");
   await db.domain.Document.updateOne({ _id: id }, { $pull: { shares: { userId: target._id } } });
   await db.domain.Document.updateOne({ _id: id }, { $push: { shares: { userId: target._id, role, createdAt: new Date() } } });

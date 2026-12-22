@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createAccount, signIn } from "@/server/auth/accounts";
+import { changeAccountRole, createAccount, signIn } from "@/server/auth/accounts";
 import { createDatabase, type Database } from "@/server/db/client";
 import { nextPath } from "@/server/auth/next-path";
 
@@ -15,6 +15,7 @@ describe("accounts", () => {
     expect(await signIn(db, "maya", "correct horse")).toEqual(created);
     expect(await signIn(db, "maya@example.com", "correct horse")).toEqual(created);
     expect(Object.keys(created).sort()).toEqual(["color", "id", "name", "username"]);
+    expect((await db.domain.User.findById(created.id).lean())?.accountRole).toBe("viewer");
   });
 
   it("stores a salted hash, never the password", async () => {
@@ -28,6 +29,12 @@ describe("accounts", () => {
   it("refuses a second account for the same username", async () => {
     await createAccount(db, { name: "C", username: "c", password: "password one" });
     await expect(createAccount(db, { name: "C2", username: "C", password: "password two" })).rejects.toEqual(status(409));
+  });
+
+  it("lets only an admin change a role and applies the database value", async () => {
+    await expect(changeAccountRole(db, "bob", "david", "editor")).rejects.toEqual(status(403));
+    await expect(changeAccountRole(db, "alice", "david", "editor")).resolves.toMatchObject({ accountRole: "editor" });
+    expect((await db.domain.User.findById("david").lean())?.accountRole).toBe("editor");
   });
 
   it("gives the same answer for a wrong password and an unknown username", async () => {

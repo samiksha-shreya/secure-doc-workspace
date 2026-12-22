@@ -1,8 +1,9 @@
 import { Schema, type Connection, type Model } from "mongoose";
 import { randomUUID } from "node:crypto";
 import type { JSONContent } from "@tiptap/core";
+import type { AccountRole } from "@/lib/types";
 
-export interface UserRecord { _id: string; name: string; username: string; color: string; passwordHash: string; failedLogins: number; lockedUntil?: Date; demoUntil?: Date }
+export interface UserRecord { _id: string; name: string; username: string; color: string; passwordHash: string; accountRole: AccountRole; failedLogins: number; lockedUntil?: Date; demoUntil?: Date }
 export interface ShareRecord { userId: string; role: "viewer" | "editor"; createdAt: Date }
 export interface VersionSnapshot { _id: string; title: string; content: JSONContent; authorId: string; createdAt: Date }
 export interface DocumentRecord { _id: string; ownerId: string; title: string; content: JSONContent; version: number; updatedBy: string; createdAt: Date; updatedAt: Date; shares: ShareRecord[]; versions: VersionSnapshot[] }
@@ -11,7 +12,7 @@ export interface FileRecord { _id: string; documentId: string; kind: "image" | "
 export interface CommentRecord { _id: string; documentId: string; parentId?: string; authorId: string; quote: string; body: string; resolved: boolean; createdAt: Date }
 export interface PresenceRecord { documentId: string; userId: string; lastSeen: Date }
 
-const userSchema = new Schema<UserRecord>({ _id: { type: String, default: () => randomUUID() }, name: { type: String, required: true }, username: { type: String, required: true, lowercase: true, unique: true }, color: { type: String, required: true }, passwordHash: { type: String, required: true }, failedLogins: { type: Number, default: 0 }, lockedUntil: Date, demoUntil: Date }, { versionKey: false });
+const userSchema = new Schema<UserRecord>({ _id: { type: String, default: () => randomUUID() }, name: { type: String, required: true }, username: { type: String, required: true, lowercase: true, unique: true }, color: { type: String, required: true }, passwordHash: { type: String, required: true }, accountRole: { type: String, enum: ["admin", "editor", "viewer"], default: "viewer", required: true }, failedLogins: { type: Number, default: 0 }, lockedUntil: Date, demoUntil: Date }, { versionKey: false });
 const documentSchema = new Schema<DocumentRecord>({ _id: { type: String, default: () => randomUUID() }, ownerId: { type: String, required: true, index: true }, title: { type: String, required: true }, content: { type: Schema.Types.Mixed, required: true }, version: { type: Number, default: 1 }, updatedBy: { type: String, required: true }, shares: { type: [new Schema({ userId: String, role: String, createdAt: Date }, { _id: false })], default: [] }, versions: { type: [new Schema({ _id: String, title: String, content: Schema.Types.Mixed, authorId: String, createdAt: Date }, { _id: false })], default: [] } }, { timestamps: true, versionKey: false });
 documentSchema.index({ "shares.userId": 1, updatedAt: -1 });
 const versionSchema = new Schema<VersionRecord>({ _id: { type: String, default: () => randomUUID() }, documentId: { type: String, required: true, index: true }, title: String, content: Schema.Types.Mixed, authorId: String, createdAt: { type: Date, default: Date.now } }, { versionKey: false });

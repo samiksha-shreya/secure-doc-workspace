@@ -5,7 +5,7 @@ import { listDocuments } from "@/server/documents/documents";
 import { currentUser } from "@/server/auth/session";
 import { DocumentList } from "@/components/documents/document-list";
 
-export const metadata = { title: "Documents · Inkwell" };
+export const metadata = { title: "Documents · Secure Docs" };
 
 export default async function DocumentsPage() {
   const user = await currentUser();

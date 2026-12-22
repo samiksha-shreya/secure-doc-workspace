@@ -7,7 +7,7 @@ const sans = Inter({ variable: "--font-ui", subsets: ["latin"] });
 const serif = Source_Serif_4({ variable: "--font-doc", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Inkwell",
+  title: "Secure Docs",
   description: "A shared page for drafts, plans and lists.",
 };
 

@@ -3,7 +3,7 @@ import { AuthForm } from "@/components/auth/auth-form";
 import { nextPath } from "@/server/auth/next-path";
 import { currentUser } from "@/server/auth/session";
 
-export const metadata = { title: "Sign in · Inkwell" };
+export const metadata = { title: "Sign in · Secure Docs" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const next = nextPath((await searchParams).next);

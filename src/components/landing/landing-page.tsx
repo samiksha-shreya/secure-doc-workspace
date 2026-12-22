@@ -71,8 +71,8 @@ export function LandingPage({ user, demoDocuments }: { user: Account | null; dem
       </main>
 
       <footer className="mx-auto flex max-w-6xl items-center justify-between px-4 pb-10 text-sm text-[var(--muted)]">
-        <span>Inkwell</span>
-        <a href="https://github.com/samiksha-shreya/inkwell" className="underline underline-offset-2 hover:text-[var(--ink)]">Source on GitHub</a>
+        <span>Secure Docs</span>
+        <a href="https://github.com/samiksha-shreya/secure-doc-workspace" className="underline underline-offset-2 hover:text-[var(--ink)]">Source on GitHub</a>
       </footer>
     </div>
   );

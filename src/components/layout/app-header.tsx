@@ -17,7 +17,7 @@ export function Logo({ href = "/documents" }: { href?: string }) {
         <path d="M7 8h7M7 12h7M7 16h4" stroke="var(--paper)" strokeWidth="1.8" strokeLinecap="round" />
         <circle cx="19" cy="18" r="3" fill="var(--ink)" />
       </svg>
-      Inkwell
+      Secure Docs
     </Link>
   );
 }

@@ -382,7 +382,7 @@ function TitleField({ onRename, remoteTitle, editable }: { onRename: (title: str
       await onRename(next);
       setSaved(next);
       setValue(next);
-      document.title = `${next} · Inkwell`;
+      document.title = `${next} · Secure Docs`;
     } catch (error) {
       setValue(saved);
       toast(errorMessage(error), "error");
@@ -390,7 +390,7 @@ function TitleField({ onRename, remoteTitle, editable }: { onRename: (title: str
   }
 
   useEffect(() => {
-    document.title = `${saved} · Inkwell`;
+    document.title = `${saved} · Secure Docs`;
   }, [saved]);
 
   return (

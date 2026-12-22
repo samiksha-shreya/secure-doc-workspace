@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 
 export type Role = "owner" | "editor" | "viewer";
 export type ShareRole = Exclude<Role, "owner">;
+export type AccountRole = "admin" | "editor" | "viewer";
 
 export interface User {
   id: string;
@@ -14,6 +15,7 @@ export interface User {
 /** The person using the page. */
 export interface Account extends User {
   demo: boolean;
+  accountRole: AccountRole;
 }
 
 export interface DocumentSummary {

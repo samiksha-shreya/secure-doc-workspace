@@ -37,7 +37,7 @@ test("the history example plays by itself and can be dragged", async ({ page }) 
 });
 
 test("the landing page still opens when signed in, and warns before the demo signs you out", async ({ browser }) => {
-  const page = await signInAs(browser, "priya");
+  const page = await signInAs(browser, "david");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Write it together." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
@@ -45,7 +45,7 @@ test("the landing page still opens when signed in, and warns before the demo sig
   let warning = "";
   page.once("dialog", (dialog) => { warning = dialog.message(); void dialog.dismiss(); });
   await page.getByRole("button", { name: "Open the demo" }).click();
-  expect(warning).toContain("signs you out of priya");
+  expect(warning).toContain("signs you out of david");
 
   await page.getByRole("link", { name: "Open your documents" }).click();
   await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();

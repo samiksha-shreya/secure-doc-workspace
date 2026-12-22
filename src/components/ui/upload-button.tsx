@@ -10,7 +10,7 @@ export const ACCEPT_HINT = `${ACCEPTED_EXTENSIONS.join(", ")} · up to ${MAX_UPL
 /** Checks the file in the browser first so the common mistakes fail instantly. */
 export function precheckFile(file: File): string | null {
   const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-  if (!ACCEPTED_EXTENSIONS.includes(extension)) return `Inkwell can import ${ACCEPTED_EXTENSIONS.join(", ")} files.`;
+  if (!ACCEPTED_EXTENSIONS.includes(extension)) return `Secure Docs can import ${ACCEPTED_EXTENSIONS.join(", ")} files.`;
   if (file.size > MAX_UPLOAD_BYTES) return `Files can be up to ${MAX_UPLOAD_LABEL}.`;
   if (file.size === 0) return `"${file.name}" is empty.`;
   return null;

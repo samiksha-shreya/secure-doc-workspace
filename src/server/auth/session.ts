@@ -40,5 +40,5 @@ export async function currentUser(): Promise<Account | null> {
   const db = await getDatabase();
   const user = await db.domain.User.findById(userId).lean();
   if (!user || (user.demoUntil && user.demoUntil <= new Date())) return null;
-  return { id: user._id, name: user.name, username: user.username, color: user.color, demo: Boolean(user.demoUntil) };
+  return { id: user._id, name: user.name, username: user.username, color: user.color, demo: Boolean(user.demoUntil), accountRole: user.accountRole };
 }

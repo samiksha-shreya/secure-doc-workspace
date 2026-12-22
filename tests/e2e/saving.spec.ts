@@ -28,11 +28,11 @@ test("undo leaves a collaborator's text alone", async ({ browser }) => {
   await typeAtEnd(alice, "Alice wrote this.");
   await expectSaved(alice);
 
-  const ben = await signInAs(browser, "ben");
-  await ben.goto(alice.url());
-  await expect(body(ben)).toContainText("Alice wrote this.");
-  await typeAtEnd(ben, " Ben added this.");
-  await expectSaved(ben);
+  const bob = await signInAs(browser, "bob");
+  await bob.goto(alice.url());
+  await expect(body(bob)).toContainText("Alice wrote this.");
+  await typeAtEnd(bob, " Ben added this.");
+  await expectSaved(bob);
   await expect(body(alice)).toContainText("Ben added this.", { timeout: 15_000 });
 
   await body(alice).focus();
@@ -45,14 +45,14 @@ test("a conflict keeps both versions, whichever one is chosen", async ({ browser
   const alice = await signInAs(browser, "alice");
   await newDocument(alice, `Conflict ${Date.now()}`);
   await shareWithBen(alice);
-  const ben = await signInAs(browser, "ben");
-  await ben.goto(alice.url());
-  await expect(body(ben)).toBeVisible();
+  const bob = await signInAs(browser, "bob");
+  await bob.goto(alice.url());
+  await expect(body(bob)).toBeVisible();
 
   // Alice stops hearing from the server, so she edits an out-of-date copy.
   await alice.route("**/sync", (route) => route.abort());
-  await typeAtEnd(ben, "Ben's version");
-  await expectSaved(ben);
+  await typeAtEnd(bob, "Ben's version");
+  await expectSaved(bob);
   await typeAtEnd(alice, "Alice's version");
   await alice.getByRole("button", { name: "Use their version" }).click();
   await expect(body(alice)).toHaveText("Ben's version");

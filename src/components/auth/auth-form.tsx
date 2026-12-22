@@ -11,7 +11,7 @@ import { Logo } from "@/components/layout/app-header";
 const COPY = {
   signin: {
     heading: "Welcome back.", endpoint: "/api/session", submit: "Sign in", busy: "Signing in…",
-    switchText: "New to Inkwell?", switchLabel: "Create an account", switchHref: "/signup",
+    switchText: "New to Secure Docs?", switchLabel: "Create an account", switchHref: "/signup",
   },
   signup: {
     heading: "Make your first page.", endpoint: "/api/accounts", submit: "Create account", busy: "Creating account…",

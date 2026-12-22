@@ -54,7 +54,7 @@ export function HistoryPanel({
       {error && <p role="alert" className="mb-3 text-sm text-[var(--danger)]">{error}</p>}
       {versions?.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">
-          No earlier versions yet. Inkwell keeps a version whenever someone else takes over editing, and at most every 5 minutes while one person writes.
+          No earlier versions yet. Secure Docs keeps a version whenever someone else takes over editing, and at most every 5 minutes while one person writes.
         </p>
       ) : (
         <div className="grid gap-4 md:grid-cols-[14rem_1fr]">

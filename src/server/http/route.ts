@@ -25,7 +25,7 @@ export function route<P extends Record<string, string> = Record<string, never>>(
       if (Object.values(params).some((value) => !uuid.safeParse(value).success)) throw notFound();
       const user = await currentUser();
       if (!user) throw new ApiError(401, "Sign in to continue.");
-      const pageUser = request.headers.get("x-inkwell-user");
+      const pageUser = request.headers.get("x-workspace-user");
       if (pageUser && pageUser !== user.id) {
         throw new ApiError(401, "You signed in with a different account in another tab. Reload this page to continue.");
       }

@@ -110,7 +110,7 @@ function decodeText(bytes: Buffer): string {
 export async function importFile(name: string, bytes: Buffer): Promise<ImportedFile> {
   const extension = name.slice(name.lastIndexOf(".")).toLowerCase();
   if (!ACCEPTED_EXTENSIONS.includes(extension)) {
-    throw new ApiError(415, `Inkwell can import ${ACCEPTED_EXTENSIONS.join(", ")} files. "${name}" isn't one of those.`);
+    throw new ApiError(415, `This workspace can import ${ACCEPTED_EXTENSIONS.join(", ")} files. "${name}" isn't one of those.`);
   }
   if (bytes.length === 0) throw new ApiError(400, `"${name}" is empty.`);
   if (bytes.length > MAX_UPLOAD_BYTES) throw new ApiError(413, `Files can be up to ${MAX_UPLOAD_LABEL}.`);

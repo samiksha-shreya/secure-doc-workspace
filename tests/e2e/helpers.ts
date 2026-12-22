@@ -16,7 +16,7 @@ export async function newDocument(page: Page, title: string) {
   await page.getByRole("button", { name: "New document" }).click();
   await page.getByLabel("Document title").fill(title);
   await page.getByLabel("Document title").press("Enter");
-  await expect(page).toHaveTitle(`${title} · Inkwell`);
+  await expect(page).toHaveTitle(`${title} · Secure Docs`);
 }
 
 export const body = (page: Page) => page.getByLabel("Document body");

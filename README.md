@@ -4,11 +4,6 @@ A collaborative document editor. Write with rich text, add images and files, com
 
 Local assessment build. MongoDB must be available; see [Run locally](#run-locally).
 
-| Light | Dark (follows your system setting) |
-| --- | --- |
-| ![Editor, light](https://raw.githubusercontent.com/samiksha-shreya/inkwell-assets/main/light/12-comments.png) | ![Editor, dark](https://raw.githubusercontent.com/samiksha-shreya/inkwell-assets/main/dark/12-comments.png) |
-| ![Landing page, light](https://raw.githubusercontent.com/samiksha-shreya/inkwell-assets/main/light/00-landing.png) | ![Landing page, dark](https://raw.githubusercontent.com/samiksha-shreya/inkwell-assets/main/dark/00-landing.png) |
-
 ## Try it
 
 **Quickest:** choose **Open the demo** on the landing page. It opens a private workspace with five documents, with no account needed, and is deleted after a day.
@@ -46,7 +41,7 @@ The four seeded accounts all use the password `datastride-demo-2026`.
 ## Limits
 
 - Two people can't type in the same document at the same moment and have both edits merge. The second to save is asked which version to keep.
-- You can share only with people who have an account. There are no invitations, and a forgotten password can't be reset, because Inkwell doesn't ask for an email address.
+- You can share only with people who have an account. There are no invitations, and a forgotten password can't be reset, because Secure Document Workspace doesn't ask for an email address.
 - Markdown export leaves out colours, fonts, alignment and comments, because Markdown has no way to write them. Image links in an export work only for people with access to the document.
 
 ## How the code is organised

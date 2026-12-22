@@ -7,7 +7,7 @@ interface Toast { id: number; message: string; kind: Kind }
 
 let nextId = 1;
 export function toast(message: string, kind: Kind = "info") {
-  window.dispatchEvent(new CustomEvent("inkwell:toast", { detail: { id: nextId++, message, kind } }));
+  window.dispatchEvent(new CustomEvent("sdw:toast", { detail: { id: nextId++, message, kind } }));
 }
 
 export function Toaster() {
@@ -18,8 +18,8 @@ export function Toaster() {
       setToasts((current) => [...current.slice(-2), next]);
       setTimeout(() => setToasts((current) => current.filter((t) => t.id !== next.id)), 5000);
     };
-    window.addEventListener("inkwell:toast", onToast);
-    return () => window.removeEventListener("inkwell:toast", onToast);
+    window.addEventListener("sdw:toast", onToast);
+    return () => window.removeEventListener("sdw:toast", onToast);
   }, []);
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4 print:hidden" aria-live="polite">

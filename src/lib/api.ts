@@ -24,7 +24,7 @@ export async function api<T = unknown>(url: string, init: RequestInit & { json?:
       ...rest,
       headers: {
         ...(json === undefined ? {} : { "Content-Type": "application/json" }),
-        ...(pageUser ? { "X-Inkwell-User": pageUser } : {}),
+        ...(pageUser ? { "X-Workspace-User": pageUser } : {}),
       },
       body: json === undefined ? rest.body : JSON.stringify(json),
     });

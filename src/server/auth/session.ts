@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import type { Account } from "@/lib/types";
 import { getDatabase } from "@/server/db/client";
 
-const COOKIE = "inkwell_session";
+const COOKIE = "sdw_session";
 const WEEK_SECONDS = 60 * 60 * 24 * 7;
 
 function secret(): Uint8Array {

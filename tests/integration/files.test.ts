@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { importFile } from "@/server/conversion/convert";
 import { createDatabase, type Database } from "@/server/db/client";
-import { createDocument, deleteDocument, getDocument, saveContent, shareDocument } from "@/server/documents/documents";
+import { createDocument, deleteDocument, getDocument, purgeDocument, saveContent, shareDocument } from "@/server/documents/documents";
 import { addFile, createFromImport, listAttachments, readFile, removeAttachment } from "@/server/documents/files";
 
 let db: Database;
@@ -59,6 +59,8 @@ describe("images and attachments", () => {
     const src = (await getDocument(db, "alice", created.id)).content.content?.[0].attrs?.src as string;
     expect((await readFile(db, "alice", created.id, src.split("/").pop()!)).type).toBe("image/png");
     await deleteDocument(db, "alice", created.id);
+    expect(await db.domain.File.countDocuments({ documentId: created.id })).toBe(1);
+    await purgeDocument(db, "alice", created.id);
     expect(await db.domain.File.countDocuments({ documentId: created.id })).toBe(0);
   });
 });

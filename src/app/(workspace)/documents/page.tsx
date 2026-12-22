@@ -10,11 +10,15 @@ export const metadata = { title: "Documents · Secure Docs" };
 export default async function DocumentsPage() {
   const user = await currentUser();
   if (!user) redirect("/login");
-  const documents = await listDocuments(await getDatabase(), user.id);
+  const db = await getDatabase();
+  const [documents, trashedDocuments] = await Promise.all([
+    listDocuments(db, user.id, { scope: "all" }),
+    listDocuments(db, user.id, { scope: "trash" }),
+  ]);
   return (
     <>
       <AppHeader user={user} />
-      <DocumentList key={user.id} documents={documents} user={user} />
+      <DocumentList key={user.id} documents={documents} trashedDocuments={trashedDocuments} user={user} />
     </>
   );
 }

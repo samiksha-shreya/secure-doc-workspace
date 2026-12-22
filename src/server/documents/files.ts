@@ -6,7 +6,7 @@ import type { ImportedFile } from "@/server/conversion/convert";
 import type { Database } from "@/server/db/client";
 import { assertCan } from "@/server/auth/policy";
 import { createDocument } from "./documents";
-import { ApiError } from "@/server/http/errors";
+import { ApiError, notFound } from "@/server/http/errors";
 import { imageType } from "@/server/conversion/image-type";
 
 const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
@@ -41,7 +41,10 @@ export async function addFile(
 }
 
 export async function listAttachments(db: Database, userId: string, documentId: string): Promise<Attachment[]> {
-  await assertCan(db, userId, "files:read", documentId);
+  const decision = await assertCan(db, userId, "files:read", documentId);
+  const doc = await db.domain.Document.findById(documentId).lean();
+  if (!doc) throw notFound();
+  if (doc.deletedAt && decision.accountRole !== "admin" && decision.documentRole !== "owner") throw notFound();
   const rows = await db.domain.File.find({ documentId, kind: "attachment" }).sort({ addedAt: 1 }).lean();
   return rows.map((row) => ({ id: row._id, name: row.name, size: row.size, url: fileUrl(documentId, row._id) }));
 }
@@ -49,7 +52,10 @@ export async function listAttachments(db: Database, userId: string, documentId: 
 export async function readFile(
   db: Database, userId: string, documentId: string, fileId: string,
 ): Promise<{ kind: NewFile["kind"]; name: string; type: string; data: Uint8Array }> {
-  await assertCan(db, userId, "files:read", documentId);
+  const decision = await assertCan(db, userId, "files:read", documentId);
+  const doc = await db.domain.Document.findById(documentId).lean();
+  if (!doc) throw notFound();
+  if (doc.deletedAt && decision.accountRole !== "admin" && decision.documentRole !== "owner") throw notFound();
   const file = await db.domain.File.findOne({ _id: fileId, documentId });
   if (!file) throw new ApiError(404, "That file no longer exists.");
   return file;

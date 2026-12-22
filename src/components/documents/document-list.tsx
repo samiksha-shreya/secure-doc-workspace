@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Search, Trash2 } from "lucide-react";
+import { Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type DragEvent } from "react";
@@ -14,15 +14,25 @@ import {
   UploadButton,
 } from "@/components/ui/upload-button";
 import { api, errorMessage } from "@/lib/api";
+import { timeAgo } from "@/lib/format";
 import type { Account, DocumentSummary } from "@/lib/types";
 import { DocumentCard, FilterTabs } from "./document-card";
 
-type Filter = "all" | "owned" | "shared";
+type Filter = "all" | "owned" | "shared" | "trash";
 type TypeFilter = "all" | "pdf" | "csv" | "txt" | "rich";
 
-export function DocumentList({ documents: initial, user }: { documents: DocumentSummary[]; user?: Account }) {
+export function DocumentList({
+  documents: initial,
+  trashedDocuments: initialTrash = [],
+  user,
+}: {
+  documents: DocumentSummary[];
+  trashedDocuments?: DocumentSummary[];
+  user?: Account;
+}) {
   const router = useRouter();
   const [documents, setDocuments] = useState(initial);
+  const [trashed, setTrashed] = useState(initialTrash);
   const [filter, setFilter] = useState<Filter>("all");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [query, setQuery] = useState("");
@@ -33,7 +43,8 @@ export function DocumentList({ documents: initial, user }: { documents: Document
   const owned = documents.filter((d) => d.owner.id === user?.id || d.role === "owner");
   const shared = documents.filter((d) => d.owner.id !== user?.id && d.role !== "owner");
 
-  const visible = (filter === "owned" ? owned : filter === "shared" ? shared : documents)
+  const sourceList = filter === "owned" ? owned : filter === "shared" ? shared : filter === "trash" ? trashed : documents;
+  const visible = sourceList
     .filter((d) => {
       if (typeFilter === "all") return true;
       if (typeFilter === "rich") return d.kind !== "file";
@@ -77,11 +88,37 @@ export function DocumentList({ documents: initial, user }: { documents: Document
   }
 
   async function deleteDocument(document: DocumentSummary) {
-    if (!confirm(`Delete "${document.title}"?`)) return;
+    if (!confirm(`Move "${document.title}" to trash? It will be permanently deleted after 7 days.`)) return;
     try {
       await api(`/api/documents/${document.id}`, { method: "DELETE" });
       setDocuments((current) => current.filter((d) => d.id !== document.id));
+      setTrashed((current) => [
+        { ...document, deletedAt: new Date().toISOString(), deletedByName: user?.name ?? "You" },
+        ...current,
+      ]);
       toast(`Moved "${document.title}" to trash.`);
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
+  }
+
+  async function restoreFromTrash(document: DocumentSummary) {
+    try {
+      await api(`/api/documents/${document.id}/restore`, { method: "POST" });
+      setTrashed((current) => current.filter((d) => d.id !== document.id));
+      setDocuments((current) => [{ ...document, deletedAt: null, deletedByName: null, purgeAfter: null }, ...current]);
+      toast(`Restored "${document.title}".`);
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
+  }
+
+  async function purgeForever(document: DocumentSummary) {
+    if (!confirm(`Permanently delete "${document.title}" and all its versions? This cannot be undone.`)) return;
+    try {
+      await api(`/api/documents/${document.id}/purge`, { method: "DELETE" });
+      setTrashed((current) => current.filter((d) => d.id !== document.id));
+      toast(`Permanently deleted "${document.title}".`);
     } catch (error) {
       toast(errorMessage(error), "error");
     }
@@ -112,6 +149,7 @@ export function DocumentList({ documents: initial, user }: { documents: Document
     ["all", "All", documents.length],
     ["owned", "Owned by me", owned.length],
     ["shared", "Shared with me", shared.length],
+    ["trash", "Trash", trashed.length],
   ];
 
   return (
@@ -177,6 +215,36 @@ export function DocumentList({ documents: initial, user }: { documents: Document
 
       {visible.length === 0 ? (
         <EmptyState filter={filter} searching={query.trim() !== "" || typeFilter !== "all"} canCreate={canCreate} />
+      ) : filter === "trash" ? (
+        <ul className="mt-7 divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)] bg-[var(--sheet)]">
+          {visible.map((doc) => {
+            const canManageTrash = user?.accountRole === "admin" || (user?.accountRole !== "viewer" && doc.owner.id === user?.id);
+            return (
+              <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{doc.title}</p>
+                  <p className="text-xs text-[var(--muted)]" suppressHydrationWarning>
+                    Deleted by {doc.deletedByName ?? "Owner"} · {doc.deletedAt ? timeAgo(doc.deletedAt) : "recently"}
+                    {doc.purgeAfter ? ` · Auto-purges ${new Date(doc.purgeAfter).toLocaleDateString()}` : ""}
+                  </p>
+                </div>
+                {canManageTrash ? (
+                  <div className="flex items-center gap-2">
+                    <Link href={`/documents/${doc.id}`} className="btn py-1 text-xs">View</Link>
+                    <button onClick={() => restoreFromTrash(doc)} className="btn py-1 text-xs">
+                      <RotateCcw size={13} aria-hidden /> Restore
+                    </button>
+                    <button onClick={() => purgeForever(doc)} className="btn py-1 text-xs text-[var(--danger)]">
+                      <Trash2 size={13} aria-hidden /> Delete forever
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-xs text-[var(--muted)]">In trash (content hidden)</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <ul key={`${filter}:${typeFilter}`} className="mt-7 grid grid-cols-2 gap-x-5 gap-y-8 md:grid-cols-3 lg:grid-cols-4">
           {visible.map((document, index) => (
@@ -214,10 +282,12 @@ export function DocumentList({ documents: initial, user }: { documents: Document
 function EmptyState({ filter, searching, canCreate }: { filter: Filter; searching: boolean; canCreate: boolean }) {
   const message = searching
     ? "No documents match your search or file type filter."
-    : filter === "shared"
-      ? "Nothing has been shared with you yet. When someone shares a document, it appears here."
-      : canCreate
-        ? "You don't have any documents yet. Upload a PDF, CSV, or TXT file or create a document to get started."
-        : "No documents are available to you yet.";
+    : filter === "trash"
+      ? "Trash is empty."
+      : filter === "shared"
+        ? "Nothing has been shared with you yet. When someone shares a document, it appears here."
+        : canCreate
+          ? "You don't have any documents yet. Upload a PDF, CSV, or TXT file or create a document to get started."
+          : "No documents are available to you yet.";
   return <p className="mt-16 text-center text-[var(--muted)]">{message}</p>;
 }

@@ -4,6 +4,7 @@ import { documentText, EMPTY_DOCUMENT, isValidDocument } from "@/lib/editor/docu
 import type { Collaborator, DocumentDetail, DocumentSummary, Role, ShareRole, SyncResult, User, VersionSummary } from "@/lib/types";
 import type { Database } from "@/server/db/client";
 import { assertCan, can, resolveEffectiveDocumentRole, visibleDocumentFilter, type Action } from "@/server/auth/policy";
+import { deleteDocumentDiskFolder } from "@/server/storage/disk";
 import { previewHtml } from "./preview";
 import { ApiError, notFound } from "@/server/http/errors";
 
@@ -12,6 +13,7 @@ const MAX_TITLE_LENGTH = 200;
 const SNAPSHOT_INTERVAL_MS = 5 * 60_000;
 const PRESENCE_WINDOW_MS = 12_000;
 const MAX_VERSIONS_LISTED = 50;
+export const TRASH_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const iso = (value: Date | string) => new Date(value).toISOString();
 
 export async function requireRole(db: Database, documentId: string, userId: string, allowed: Role[]): Promise<Role> {
@@ -54,6 +56,7 @@ export interface ListDocumentsFilter {
 }
 
 export async function listDocuments(db: Database, userId: string, filter: ListDocumentsFilter = {}): Promise<DocumentSummary[]> {
+  await purgeExpiredTrashedDocuments(db);
   const baseFilter = await visibleDocumentFilter(db, userId);
   const isTrash = filter.scope === "trash";
   const query: Record<string, unknown> = {
@@ -92,18 +95,19 @@ export async function listDocuments(db: Database, userId: string, filter: ListDo
     ]);
     if (!owner || !updatedBy) return null;
     const kind = doc.kind ?? "rich";
+    const canSeeTrashedContent = !doc.deletedAt || actor.accountRole === "admin" || (actor.accountRole !== "viewer" && doc.ownerId === userId);
     return {
       id: doc._id,
       title: doc.title,
       kind,
-      fileType: doc.fileType,
+      fileType: canSeeTrashedContent ? doc.fileType : undefined,
       filename: doc.filename,
-      size: doc.size,
-      currentVersionNumber: doc.currentVersionNumber,
+      size: canSeeTrashedContent ? doc.size : undefined,
+      currentVersionNumber: canSeeTrashedContent ? doc.currentVersionNumber : undefined,
       role,
       owner: userView(owner),
-      excerpt: kind === "file" ? `${doc.fileType?.toUpperCase() ?? "FILE"} · v${doc.currentVersionNumber ?? 1}` : excerpt(doc.title, doc.content),
-      preview: kind === "file" ? "" : previewHtml(doc.content),
+      excerpt: !canSeeTrashedContent ? "" : kind === "file" ? `${doc.fileType?.toUpperCase() ?? "FILE"} · v${doc.currentVersionNumber ?? 1}` : excerpt(doc.title, doc.content),
+      preview: !canSeeTrashedContent || kind === "file" ? "" : previewHtml(doc.content),
       createdAt: iso(doc.createdAt),
       updatedAt: iso(doc.updatedAt),
       updatedByName: updatedBy.name,
@@ -172,20 +176,60 @@ export async function getDocument(db: Database, userId: string, id: string): Pro
   };
 }
 
-export async function renameDocument(db: Database, userId: string, id: string, title: string): Promise<void> {
-  await assertCan(db, userId, "documents:edit", id, "You can view this document, but not change it.");
-  await db.domain.Document.updateOne({ _id: id }, { $set: { title: cleanTitle(title), updatedAt: new Date() } });
-}
-
-export async function deleteDocument(db: Database, userId: string, id: string): Promise<void> {
-  await assertCan(db, userId, "documents:delete", id, "Only the owner or an admin can do that.");
+async function hardPurgeDocumentById(db: Database, id: string): Promise<void> {
+  await deleteDocumentDiskFolder(db.name, id);
   await Promise.all([
     db.domain.Document.deleteOne({ _id: id }),
     db.domain.File.deleteMany({ documentId: id }),
     db.domain.Version.deleteMany({ documentId: id }),
     db.domain.Comment.deleteMany({ documentId: id }),
     db.domain.Presence.deleteMany({ documentId: id }),
+    db.domain.ShareLink.deleteMany({ documentId: id }),
   ]);
+}
+
+export async function purgeExpiredTrashedDocuments(db: Database, now = new Date()): Promise<number> {
+  const expired = await db.domain.Document.find({ deletedAt: { $ne: null }, purgeAfter: { $lte: now } }, { _id: 1 }).lean();
+  if (!expired.length) return 0;
+  await Promise.all(expired.map((doc) => hardPurgeDocumentById(db, doc._id)));
+  return expired.length;
+}
+
+export async function renameDocument(db: Database, userId: string, id: string, title: string): Promise<void> {
+  const decision = await assertCan(db, userId, "documents:edit", id, "You can view this document, but not change it.");
+  const doc = await db.domain.Document.findById(id).lean();
+  if (!doc) throw notFound();
+  if (doc.deletedAt) {
+    if (decision.accountRole !== "admin" && decision.documentRole !== "owner") throw notFound();
+    throw new ApiError(409, "Restore this document from trash before editing it.");
+  }
+  await db.domain.Document.updateOne({ _id: id }, { $set: { title: cleanTitle(title), updatedAt: new Date() } });
+}
+
+export async function deleteDocument(db: Database, userId: string, id: string, now = new Date()): Promise<void> {
+  await assertCan(db, userId, "documents:delete", id, "Only the owner or an admin can do that.");
+  const purgeAfter = new Date(now.getTime() + TRASH_RETENTION_MS);
+  const res = await db.domain.Document.updateOne(
+    { _id: id, $or: [{ deletedAt: null }, { deletedAt: { $exists: false } }] },
+    { $set: { deletedAt: now, deletedBy: userId, purgeAfter } },
+  );
+  if (!res.matchedCount) throw new ApiError(409, "This document is already in trash.");
+}
+
+export async function restoreDocument(db: Database, userId: string, id: string): Promise<void> {
+  await assertCan(db, userId, "documents:restore", id, "Only the owner or an admin can restore documents.");
+  const res = await db.domain.Document.updateOne(
+    { _id: id, deletedAt: { $ne: null } },
+    { $unset: { deletedAt: 1, deletedBy: 1, purgeAfter: 1 } },
+  );
+  if (!res.matchedCount) throw new ApiError(409, "This document is not in trash.");
+}
+
+export async function purgeDocument(db: Database, userId: string, id: string): Promise<void> {
+  await assertCan(db, userId, "documents:purge", id, "Only the owner or an admin can permanently delete documents.");
+  const doc = await db.domain.Document.findById(id).lean();
+  if (!doc) throw notFound();
+  await hardPurgeDocumentById(db, id);
 }
 
 async function replaceContent(db: Database, userId: string, id: string, content: JSONContent, baseVersion: number | null, forceSnapshot: boolean) {
@@ -205,7 +249,13 @@ async function replaceContent(db: Database, userId: string, id: string, content:
 }
 
 export async function saveContent(db: Database, userId: string, id: string, input: { content: unknown; baseVersion: number; overwrite?: boolean }) {
-  await assertCan(db, userId, "documents:edit", id, "You can view this document, but not change it.");
+  const decision = await assertCan(db, userId, "documents:edit", id, "You can view this document, but not change it.");
+  const doc = await db.domain.Document.findById(id).lean();
+  if (!doc) throw notFound();
+  if (doc.deletedAt) {
+    if (decision.accountRole !== "admin" && decision.documentRole !== "owner") throw notFound();
+    throw new ApiError(409, "Restore this document from trash before editing it.");
+  }
   return replaceContent(db, userId, id, checkedContent(input.content), input.baseVersion, input.overwrite ?? false);
 }
 
@@ -213,6 +263,7 @@ export async function syncDocument(db: Database, userId: string, id: string, kno
   const decision = await assertCan(db, userId, "documents:read", id);
   const doc = await db.domain.Document.findById(id).lean();
   if (!doc || !decision.documentRole) throw notFound();
+  if (doc.deletedAt && decision.accountRole !== "admin" && decision.documentRole !== "owner") throw notFound();
   const updatedBy = await db.domain.User.findById(doc.updatedBy).lean();
   if (!updatedBy) throw notFound();
   await db.domain.Presence.findOneAndUpdate({ documentId: id, userId }, { $set: { lastSeen: new Date() } }, { upsert: true });
@@ -246,6 +297,7 @@ export async function shareDocument(db: Database, userId: string, id: string, us
   }
   const doc = await db.domain.Document.findById(id).lean();
   if (!doc) throw notFound();
+  if (doc.deletedAt) throw new ApiError(409, "Restore this document from trash before changing sharing.");
   const target = await db.domain.User.findOne({ username: username.trim().replace(/^@/, "").toLowerCase(), demoUntil: { $exists: false } }).lean();
   if (!target) throw new ApiError(404, `Nobody in this workspace is called "${username.trim()}". Check the spelling, or ask them to sign up.`);
   if (target._id === doc.ownerId) throw new ApiError(400, target._id === userId ? "You already own this document." : "That user already owns this document.");

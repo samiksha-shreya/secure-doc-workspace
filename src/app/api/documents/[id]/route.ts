@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { deleteDocument, getDocument, renameDocument, saveContent } from "@/server/documents/documents";
+import { deleteDocument, getDocument, purgeDocument, renameDocument, saveContent } from "@/server/documents/documents";
 import { route } from "@/server/http/route";
 
 type Params = { id: string };
@@ -22,4 +22,7 @@ export const PATCH = route<Params>(async ({ db, user, params, request }) => {
     : saveContent(db, user.id, params.id, input);
 }, "documents:edit", (p) => p.id);
 
-export const DELETE = route<Params>(({ db, user, params }) => deleteDocument(db, user.id, params.id), "documents:delete", (p) => p.id);
+export const DELETE = route<Params>(({ db, user, params, request }) => {
+  const permanent = new URL(request.url).searchParams.get("permanent") === "1";
+  return permanent ? purgeDocument(db, user.id, params.id) : deleteDocument(db, user.id, params.id);
+}, "documents:delete", (p) => p.id);

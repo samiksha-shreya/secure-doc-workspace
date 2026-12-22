@@ -1,13 +1,16 @@
 import type { Comment } from "@/lib/types";
 import type { Database } from "@/server/db/client";
 import { assertCan } from "@/server/auth/policy";
-import { ApiError } from "@/server/http/errors";
+import { ApiError, notFound } from "@/server/http/errors";
 
 const gone = () => new ApiError(404, "That comment no longer exists.");
 export interface NewComment { id: string; parentId?: string; quote?: string; body: string }
 
 export async function listComments(db: Database, userId: string, documentId: string): Promise<Comment[]> {
-  await assertCan(db, userId, "comments:read", documentId);
+  const decision = await assertCan(db, userId, "comments:read", documentId);
+  const doc = await db.domain.Document.findById(documentId).lean();
+  if (!doc) throw notFound();
+  if (doc.deletedAt && decision.accountRole !== "admin" && decision.documentRole !== "owner") throw notFound();
   const rows = await db.domain.Comment.find({ documentId }).sort({ createdAt: 1, _id: 1 }).lean();
   const users = await db.domain.User.find({ _id: { $in: rows.map((row) => row.authorId) } }).lean();
   const byId = new Map(users.map((user) => [user._id, user]));

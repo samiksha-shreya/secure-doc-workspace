@@ -99,8 +99,45 @@ export function FileDocumentView({
     }
   }
 
+  async function restoreFromTrash() {
+    try {
+      await api(`/api/documents/${doc.id}/restore`, { method: "POST" });
+      setDoc((cur) => ({ ...cur, deletedAt: null, deletedByName: null, purgeAfter: null }));
+      toast(`Restored "${doc.title}".`);
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
+  }
+
+  async function purgeForever() {
+    if (!confirm(`Permanently delete "${doc.title}"? This cannot be undone.`)) return;
+    try {
+      await api(`/api/documents/${doc.id}/purge`, { method: "DELETE" });
+      toast(`Permanently deleted "${doc.title}".`);
+      router.push("/documents");
+      router.refresh();
+    } catch (error) {
+      toast(errorMessage(error), "error");
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[var(--paper)]">
+      {doc.deletedAt && (
+        <div className="border-b border-[var(--line)] bg-amber-50 px-4 py-2.5 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+            <span>
+              In Trash · deleted by {doc.deletedByName ?? "Owner"} · {timeAgo(doc.deletedAt)}
+            </span>
+            {canManage && (
+              <div className="flex gap-2">
+                <button className="btn py-1 text-xs" onClick={restoreFromTrash}>Restore</button>
+                <button className="btn py-1 text-xs text-[var(--danger)]" onClick={purgeForever}>Delete forever</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--paper)]">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
           <Link href="/documents" className="btn px-2.5" aria-label="Back to documents">
